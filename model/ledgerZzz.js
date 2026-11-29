@@ -7,7 +7,7 @@ import moment from 'moment'
 import fs from 'node:fs'
 import common from '../../../lib/common/common.js'
 
-const DATA_DIR = './data/ZZZ_NoteData'
+import { isLedgerMonth, readLedgerCache, saveLedgerCache } from './ledgerZzzCache.js'
 
 /** 调频道具名称 */
 const TICKET_NAME = {
@@ -84,14 +84,17 @@ export default class LedgerZzz extends base {
     const uid = await this.initPersonalQuery()
     if (!uid) return false
 
-    let res = await this.queryPersonal('ledger', { month: this.month })
-    if (!res || res.retcode !== 0) return false
+    const res = await this.queryPersonal('ledger', { month: this.month })
+    const fresh = res?.retcode === 0 && isLedgerMonth(res.data, uid, this.month)
+    const cached = fresh ? null : readLedgerCache(uid)[this.month.slice(0, 4)]?.[Number(this.month.slice(4))]
+    if (!fresh && !cached) return false
+    if (!fresh) await this.e.reply('所选月份未能刷新，以下为已缓存的菲林数据。')
 
-    this.e.nowData = res.data
-    let data = this.dealData(res.data)
+    this.e.nowData = fresh ? res.data : null
+    let data = this.dealData(fresh ? res.data : cached)
     data.tickets = await this.getTickets()
 
-    await this.saveLedger(uid, this.mysInfo.ckUser)
+    if (fresh) await this.saveLedger(uid, this.mysInfo.ckUser)
 
     return data
   }
@@ -235,52 +238,29 @@ export default class LedgerZzz extends base {
     }
     if (!ck || lodash.isEmpty(ck)) return false
 
-    let dataPath = `${DATA_DIR}/${uid}.json`
-    let NoteData = {}
-    if (fs.existsSync(dataPath)) {
-      try {
-        NoteData = JSON.parse(fs.readFileSync(dataPath, 'utf8')) || {}
-      } catch (error) {
-        NoteData = {}
-      }
-    }
+    let NoteData = readLedgerCache(uid)
 
     let NowYear = Number(moment().year())
     let NowMonth = Number(moment().month()) + 1
     let monthArr = [11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].splice(NowMonth - 1, 3)
 
+    const fresh = []
     for (let month of monthArr) {
       let year = NowYear
       if (NowMonth <= 2 && month >= 11) year--
 
-      if (!NoteData[year]) NoteData[year] = {}
-
-      if (NoteData[year][month] && NowMonth != month && NoteData[year][month].isUpdate) continue
-
-      let ym = `${year}${String(month).padStart(2, '0')}`
-      let ledgerInfo
-      if (this.e.nowData && String(this.e.nowData?.data_month) === ym) {
-        ledgerInfo = this.e.nowData
-      } else {
+      const ym = `${year}${String(month).padStart(2, '0')}`
+      let ledgerInfo = this.e.nowData
+      if (!isLedgerMonth(ledgerInfo, uid, ym)) {
+        if (NowMonth !== month && NoteData[year]?.[month]?.isUpdate) continue
         ledgerInfo = await this.zzzLedger(uid, ck, ym, isTask)
-        if (!ledgerInfo) continue
       }
-
-      if (NowMonth != month) ledgerInfo.isUpdate = true
-      NoteData[year][month] = ledgerInfo
+      if (!isLedgerMonth(ledgerInfo, uid, ym)) continue
+      fresh.push(NowMonth !== month ? { ...ledgerInfo, isUpdate: true } : ledgerInfo)
       await common.sleep(100)
     }
 
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true })
-      fs.writeFileSync(dataPath, JSON.stringify(NoteData, '', '\t'))
-    } catch (error) {
-      logger.error(`[菲林月报]保存数据失败：${error.message}`)
-      return false
-    }
-
-    logger.mark(`[菲林月报][自动保存] uid:${uid} 数据已保存`)
-    return NoteData
+    return saveLedgerCache(uid, fresh)
   }
 
   /** 查询指定月份数据（任务模式复用 ck） */
@@ -354,15 +334,7 @@ export default class LedgerZzz extends base {
     const uid = await this.initPersonalQuery()
     if (!uid) return false
 
-    let dataPath = `${DATA_DIR}/${uid}.json`
-    let NoteData = {}
-    if (fs.existsSync(dataPath)) {
-      try {
-        NoteData = JSON.parse(fs.readFileSync(dataPath, 'utf8')) || {}
-      } catch (error) {
-        NoteData = {}
-      }
-    }
+    let NoteData = readLedgerCache(uid)
 
     if (!NoteData || lodash.isEmpty(NoteData)) {
       this.e.reply(['暂无菲林数据，请先发送 %菲林', segment.button([
