@@ -143,10 +143,32 @@ export default class LedgerZzz extends base {
     return idx >= 0 ? idx + 1 : 0
   }
 
-  /** 用户头像，优先使用QQ头像 */
+  /** 头像与菲林查询使用同一个目标；@ 查询不回退到发令者。 */
   getAvatar(data = {}) {
-    let e = this.e || {}
-    let userId = e?.user_id
+    const e = this.e || {}
+    if (e.at) {
+      const target = String(e.at)
+      let member
+      try {
+        member = e.group?.pickMember?.(e.at) ?? e.bot?.pickMember?.(e.group_id, e.at)
+      } catch {}
+      const direct = member?.avatar
+      if (typeof direct === 'string' && direct.trim()) return direct
+      const rawId = String(member?.user_id || target)
+      const prefix = String(e.self_id) + ':'
+      const id = rawId.startsWith(prefix) ? rawId.slice(prefix.length) : rawId
+      const appId = e.bot?.info?.appid
+      if (/^[0-9a-f]{32}$/i.test(id) && /^\d+$/.test(String(appId))) {
+        return `https://q.qlogo.cn/qqapp/${appId}/${id}/0`
+      }
+      if (/^\d{5,12}$/.test(id)) return `https://q1.qlogo.cn/g?b=qq&nk=${id}&s=640`
+      try {
+        const url = member?.getAvatarUrl?.()
+        if (typeof url === 'string' && url.trim()) return url
+      } catch {}
+      return data?.role_info?.avatar || ''
+    }
+    const userId = e.user_id
     let avatar = [e?.sender?.avatar, e?.member?.avatar, e?.friend?.avatar].find((item) => {
       return typeof item === 'string' && item
     })
