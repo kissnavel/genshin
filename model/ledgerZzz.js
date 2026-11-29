@@ -1,5 +1,6 @@
 import base from './base.js'
 import MysInfo from './mys/mysInfo.js'
+import NoteUser from './mys/NoteUser.js'
 import MysApi from './mys/mysApi.js'
 import lodash from 'lodash'
 import moment from 'moment'
@@ -20,7 +21,7 @@ const TICKET_NAME = {
 /**
  * 绝区零绳网月报（菲林）查询
  * 数据查询方式与 model/ledger.js 保持一致：
- * 当前月用 MysInfo.get 查询，历史三个月用 MysApi 自动保存，
+ * 交互查询复用当前角色的个人 CK，历史三个月自动保存，
  * 统计页读取本地保存的 NoteData 数据。
  */
 export default class LedgerZzz extends base {
@@ -50,19 +51,47 @@ export default class LedgerZzz extends base {
     ]
   }
 
+  /** 按当前查询对象和角色选一次个人 CK，后续请求复用。 */
+  async initPersonalQuery() {
+    const user = await NoteUser.create(this.e)
+    const target = this.e.at ? await NoteUser.create(this.e.at) : user
+    const uid = String(target.getUid('zzz') || '')
+    const ckUser = uid && Object.values(target.mysUsers || {}).find(account => account?.ck && account.ownUid(uid, 'zzz'))
+    if (!ckUser) {
+      if (this.e.noTips !== true) await this.e.reply('当前绝区零角色未绑定可用的个人 Cookie。')
+      return false
+    }
+
+    this.e.uid = uid
+    this.mysInfo = new MysInfo(this.e)
+    this.mysInfo.uid = uid
+    this.mysInfo.ckUser = ckUser
+    this.mysInfo.ckInfo = { ...ckUser.getCkInfo('zzz'), uid }
+    this.mysApi = new MysApi(uid, ckUser.ck, { game: 'zzz', device: ckUser.device })
+    return uid
+  }
+
+  async queryPersonal(type, data = {}) {
+    const res = await this.mysApi.getData(type, data)
+    return this.mysInfo.checkCode(res, type, this.mysApi, data)
+  }
+
   /** 菲林月报 */
   async get() {
     this.getMonth()
     if (!this.month) return false
 
-    let res = await MysInfo.get(this.e, 'ledger', { month: this.month })
+    const uid = await this.initPersonalQuery()
+    if (!uid) return false
+
+    let res = await this.queryPersonal('ledger', { month: this.month })
     if (!res || res.retcode !== 0) return false
 
     this.e.nowData = res.data
     let data = this.dealData(res.data)
     data.tickets = await this.getTickets()
 
-    await this.saveLedger(this.e.uid)
+    await this.saveLedger(uid, this.mysInfo.ckUser)
 
     return data
   }
@@ -188,7 +217,7 @@ export default class LedgerZzz extends base {
 
   /** 查询当前调频道具（母带等） */
   async getTickets() {
-    let res = await MysInfo.get(this.e, 'tickets')
+    let res = await this.queryPersonal('tickets')
     if (!res || res.retcode !== 0 || !Array.isArray(res.data?.tickets)) return []
 
     return res.data.tickets.map((item) => ({
@@ -262,7 +291,7 @@ export default class LedgerZzz extends base {
       ledgerInfo = await mysApi.getData('ledger', { month })
       ledgerInfo = await new MysInfo(this.e).checkCode(ledgerInfo, 'ledger', mysApi, { month }, isTask)
     } else {
-      ledgerInfo = await MysInfo.get(this.e, 'ledger', { month })
+      ledgerInfo = await this.queryPersonal('ledger', { month })
     }
 
     if (!ledgerInfo || ledgerInfo.retcode != 0) return false
@@ -273,11 +302,10 @@ export default class LedgerZzz extends base {
   async ledgerCount() {
     this.model = 'ledgerZzzCount'
 
-    let mysInfo = await MysInfo.init(this.e, 'ledger')
-    let uid = mysInfo?.uid
+    const uid = await this.initPersonalQuery()
     if (!uid) return false
 
-    let NoteData = await this.saveLedger(uid)
+    let NoteData = await this.saveLedger(uid, this.mysInfo.ckUser)
     if (!NoteData) return false
 
     let list = []
@@ -323,8 +351,7 @@ export default class LedgerZzz extends base {
 
     this.model = 'ledgerZzzCount'
 
-    let mysInfo = await MysInfo.init(this.e, 'ledger')
-    let uid = mysInfo?.uid
+    const uid = await this.initPersonalQuery()
     if (!uid) return false
 
     let dataPath = `${DATA_DIR}/${uid}.json`
