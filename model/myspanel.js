@@ -1,6 +1,7 @@
 // 原神、星铁米游社面板代码来源：https://github.com/thisee/xiaokeli，已修改适配本仓库
 // 2024-10-18 目前只写了原神和星铁的4星5星圣遗物(遗器)识别
 import fs from 'node:fs'
+import { Character } from '#miao.models'
 
 export default class Myspanel {
 
@@ -582,9 +583,15 @@ export default class Myspanel {
                 '_talent': new Date().getTime()
             }
         })
-        mb.avatars = avatars
+        mb.avatars = { ...oldmb?.avatars, ...avatars }
         mb._profile = new Date().getTime()
-        if (oldmb) mb.avatars = {...oldmb.avatars, ...avatars}
+        for (const { id } of Object.values(avatars)) {
+            // 仅在本次成功生成面板后清理旧形态；兼容没有此方法的旧版喵喵。
+            const altId = Character.getAltFormId?.(Number(id), 'sr')
+            if (altId != null && String(altId) !== String(id) && !Object.hasOwn(avatars, altId)) {
+                delete mb.avatars[altId]
+            }
+        }
         fs.writeFileSync(path, JSON.stringify(mb), 'utf-8')
     }
 }

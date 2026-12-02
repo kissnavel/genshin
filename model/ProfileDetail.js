@@ -243,6 +243,7 @@ let ProfileDetail = {
     let artisKeyTitle = Artifact.getArtisKeyTitle(game)
     let data = profile.getData('name,abbr,cons,exCons,level,talent,dataSource,updateTime,imgs,costumeSplash')
     if (isSr) {
+      data.name = char.displayName || char.name
       let treeData = []
       let treeMap = {}
       // 属性

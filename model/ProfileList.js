@@ -67,6 +67,11 @@ const ProfileList = {
       let profile = profiles[id]
       let char = profile.char
       let tmp = char.getData('id,face,name,abbr,element,star')
+      if (player.isSr && char.displayName && char.displayName !== char.name) {
+        tmp.panelKey = char.name
+        tmp.name = char.displayName
+        tmp.abbr = char.displayName
+      }
       let imgs = char.getImgs(profile.costume)
       tmp.face = imgs.qFace || imgs.face
       tmp.level = profile.level || 1
@@ -118,25 +123,25 @@ const ProfileList = {
       let button = []
 
       button.push([
-        { text: `${chars[0]?.abbr}`, callback: `${gametype}${chars[0]?.abbr}面板` },
-        { text: `${chars[1]?.abbr}`, callback: `${gametype}${chars[1]?.abbr}面板` },
-        { text: `${chars[2]?.abbr}`, callback: `${gametype}${chars[2]?.abbr}面板` }
+        { text: `${chars[0]?.abbr}`, callback: `${gametype}${chars[0]?.panelKey ?? chars[0]?.abbr}面板` },
+        { text: `${chars[1]?.abbr}`, callback: `${gametype}${chars[1]?.panelKey ?? chars[1]?.abbr}面板` },
+        { text: `${chars[2]?.abbr}`, callback: `${gametype}${chars[2]?.panelKey ?? chars[2]?.abbr}面板` }
       ], [
-        { text: `${chars[3]?.abbr}`, callback: `${gametype}${chars[3]?.abbr}面板` },
-        { text: `${chars[4]?.abbr}`, callback: `${gametype}${chars[4]?.abbr}面板` },
-        { text: `${chars[5]?.abbr}`, callback: `${gametype}${chars[5]?.abbr}面板` }
+        { text: `${chars[3]?.abbr}`, callback: `${gametype}${chars[3]?.panelKey ?? chars[3]?.abbr}面板` },
+        { text: `${chars[4]?.abbr}`, callback: `${gametype}${chars[4]?.panelKey ?? chars[4]?.abbr}面板` },
+        { text: `${chars[5]?.abbr}`, callback: `${gametype}${chars[5]?.panelKey ?? chars[5]?.abbr}面板` }
       ], [
-        { text: `${chars[6]?.abbr}`, callback: `${gametype}${chars[6]?.abbr}面板` },
-        { text: `${chars[7]?.abbr}`, callback: `${gametype}${chars[7]?.abbr}面板` },
-        { text: `${chars[8]?.abbr}`, callback: `${gametype}${chars[8]?.abbr}面板` }
+        { text: `${chars[6]?.abbr}`, callback: `${gametype}${chars[6]?.panelKey ?? chars[6]?.abbr}面板` },
+        { text: `${chars[7]?.abbr}`, callback: `${gametype}${chars[7]?.panelKey ?? chars[7]?.abbr}面板` },
+        { text: `${chars[8]?.abbr}`, callback: `${gametype}${chars[8]?.panelKey ?? chars[8]?.abbr}面板` }
       ], [
-        { text: `${chars[9]?.abbr}`, callback: `${gametype}${chars[9]?.abbr}面板` },
-        { text: `${chars[10]?.abbr}`, callback: `${gametype}${chars[10]?.abbr}面板` },
-        { text: `${chars[11]?.abbr}`, callback: `${gametype}${chars[11]?.abbr}面板` }
+        { text: `${chars[9]?.abbr}`, callback: `${gametype}${chars[9]?.panelKey ?? chars[9]?.abbr}面板` },
+        { text: `${chars[10]?.abbr}`, callback: `${gametype}${chars[10]?.panelKey ?? chars[10]?.abbr}面板` },
+        { text: `${chars[11]?.abbr}`, callback: `${gametype}${chars[11]?.panelKey ?? chars[11]?.abbr}面板` }
       ], [
-        { text: `${chars[12]?.abbr}`, callback: `${gametype}${chars[12]?.abbr}面板` },
-        { text: `${chars[13]?.abbr}`, callback: `${gametype}${chars[13]?.abbr}面板` },
-        { text: `${chars[14]?.abbr}`, callback: `${gametype}${chars[14]?.abbr}面板` }
+        { text: `${chars[12]?.abbr}`, callback: `${gametype}${chars[12]?.panelKey ?? chars[12]?.abbr}面板` },
+        { text: `${chars[13]?.abbr}`, callback: `${gametype}${chars[13]?.panelKey ?? chars[13]?.abbr}面板` },
+        { text: `${chars[14]?.abbr}`, callback: `${gametype}${chars[14]?.panelKey ?? chars[14]?.abbr}面板` }
       ])
 
       return e.reply([img, segment.button(...button)])
