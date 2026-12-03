@@ -243,7 +243,11 @@ let ProfileDetail = {
     let artisKeyTitle = Artifact.getArtisKeyTitle(game)
     let data = profile.getData('name,abbr,cons,exCons,level,talent,dataSource,updateTime,imgs,costumeSplash')
     if (isSr) {
-      data.name = char.displayName || char.name
+      // 旧版喵喵或未纳入映射的强化角色可能仍返回带 Pro 的展示名。
+      data.name = (char.displayName || char.name).replace(/\s*Pro$/i, '')
+      if (typeof data.abbr === 'string') {
+        data.abbr = data.abbr.replace(/\s*Pro$/i, '')
+      }
       let treeData = []
       let treeMap = {}
       // 属性
