@@ -122,7 +122,7 @@ export class getDevice extends plugin {
     await this.reply('解绑设备成功', false, { at: true, recallMsg: 100 })
   }
   async bindDeviceHelp(e) {
-    let gametype = e.game == 'sr' ? '*' : '#'
+    let gametype = e.game == 'pet' ? '，' : e.game == 'sr' ? '*' : '#'
     const msgs = [
       '[绑定设备帮助]',
       '方法一：',
