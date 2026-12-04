@@ -330,6 +330,7 @@ class Cfg {
             userId: sks[i].userId,
             type: sks[i].type || (/cn_|_cn/.test(sks[i].region) ? 'mys' : 'hoyolab'),
             region: sks[i].region,
+            game_biz: sks[i].game_biz,
             id: id,
             sk: `stuid=${sks[i].stuid};stoken=${sks[i].stoken};mid=${sks[i].mid}`
           }

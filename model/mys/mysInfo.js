@@ -127,7 +127,7 @@ export default class MysInfo {
       } else if (game == 'zzz') {
         ret = /(1[0-9]|[1-9])[0-9]{8}|[1-9][0-9]{7}/g.exec(msg)
       } else {
-        ret = /(18|[1-9])[0-9]{8}/g.exec(msg)
+        ret = /(1[0-9]|[1-9])[0-9]{8}/g.exec(msg)
       }
       if (!ret) return false
       return ret[0]
@@ -386,7 +386,7 @@ export default class MysInfo {
   }
 
   async checkCode (res, type, mysApi = {}, data = {}, isTask = false) {
-    let gametype = this.e.game == 'zzz' ? '%' : this.e.game == 'sr' ? '*' : '#'
+    let gametype = this.e.game == 'pet' ? '，' : this.e.game == 'zzz' ? '%' : this.e.game == 'sr' ? '*' : '#'
     this.mysButton = segment.button([
       { text: '米游社', link: 'https://miyoushe.com' },
       { text: '#ck帮助', callback: '#ck帮助' }

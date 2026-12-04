@@ -231,7 +231,7 @@ export function supportGuoba() {
         {
           field: 'config.game',
           label: '签到游戏',
-          bottomHelpMessage: '可签到游戏设置，原神: gs；星铁: sr；绝区零: zzz；崩三: bh3；崩二: bh2；未定: wd',
+          bottomHelpMessage: '可签到游戏设置，原神: gs；星铁: sr；绝区零: zzz；崩三: bh3；崩二: bh2；未定: wd；星布: pet',
           component: 'GTags',
           componentProps: {
             allowAdd: true,
@@ -466,6 +466,16 @@ export function supportGuoba() {
           field: 'banuid.wd',
           label: '禁用/解禁未定UID',
           bottomHelpMessage: '禁用/解禁未定UID，依次添加或删除',
+          component: 'GTags',
+          componentProps: {
+            allowAdd: true,
+            allowDel: true,
+          },
+        },
+        {
+          field: 'banuid.pet',
+          label: '禁用/解禁星布UID',
+          bottomHelpMessage: '禁用/解禁星布UID，依次添加或删除',
           component: 'GTags',
           componentProps: {
             allowAdd: true,

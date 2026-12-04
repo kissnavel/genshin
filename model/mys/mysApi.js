@@ -101,6 +101,40 @@ export default class MysApi {
     return ret
   }
 
+  /** SK 换票是通行证级操作，不用角色区服推断游戏。 */
+  static async exchangeCkBySk(sk) {
+    if (!sk?.stuid || !sk?.stoken || !sk?.mid) {
+      return { ok: false, reason: 'stoken信息不完整' }
+    }
+
+    const overseas = sk.type ? sk.type === 'hoyolab' : !/cn_|_cn/.test(sk.region)
+    const stoken = sk.sk || `stuid=${sk.stuid};stoken=${sk.stoken};mid=${sk.mid}`
+    const api = new MysApi(sk.stuid, stoken, { game: 'bbs', log: false }, overseas ? 'os_asia' : 'cn_gf01')
+    const valid = res => res?.retcode == null || Number(res.retcode) === 0
+    let ltoken, cookieToken
+    if (overseas) {
+      const res = await api.getData('getBySToken')
+      const tokens = res?.data?.tokens
+      if (!valid(res) || !Array.isArray(tokens)) return { ok: false, reason: res?.message || '接口返回为空' }
+      const getToken = (type, index) => tokens.find(t => Number(t?.token_type) === type)?.token ||
+        (tokens[index]?.token_type == null ? tokens[index]?.token : undefined)
+      ltoken = getToken(2, 0)
+      cookieToken = getToken(4, 1)
+    } else {
+      const ltokenRes = await api.getData('exchange', { token: sk.stoken, type: 2, mid: sk.mid })
+      if (!valid(ltokenRes) || !ltokenRes?.data?.token?.token) return { ok: false, reason: ltokenRes?.message || '获取ltoken_v2失败' }
+      const cookieRes = await api.getData('exchange', { token: sk.stoken, type: 4, mid: sk.mid })
+      if (!valid(cookieRes) || !cookieRes?.data?.token?.token) return { ok: false, reason: cookieRes?.message || '获取cookie_token_v2失败' }
+      ltoken = ltokenRes.data.token.token
+      cookieToken = cookieRes.data.token.token
+    }
+    if (!ltoken || !cookieToken) return { ok: false, reason: '换取Cookie返回的令牌不完整' }
+    return {
+      ok: true,
+      ck: `ltoken_v2=${ltoken};ltuid_v2=${sk.stuid};account_id_v2=${sk.stuid};cookie_token_v2=${cookieToken};ltmid_v2=${sk.mid};account_mid_v2=${sk.mid};`
+    }
+  }
+
   /** 用stoken刷新ck并写回MysUsers */
   static async doRefreshCk(ltuid, uid, game) {
     try {
@@ -120,24 +154,8 @@ export default class MysApi {
       let sk = Object.values(sks || {}).find(v => v && String(v.stuid) === String(ltuid))
       if (!sk) return { ok: false, reason: '无stoken' }
 
-      let mysApi = new MysApi(uid, sk.sk, { game: game, log: false })
-      let ck
-      if (sk.type == 'hoyolab') {
-        let res = await mysApi.getData('getBySToken')
-        if (!res?.data) {
-          return { ok: false, reason: `刷新ck失败: ${res?.message || "接口返回为空"}` }
-        } else {
-          ck = `ltoken_v2=${res?.data?.tokens[0].token};ltuid_v2=${sk.stuid};account_id_v2=${sk.stuid};cookie_token_v2=${res?.data?.tokens[1].token};ltmid_v2=${sk.mid};account_mid_v2=${sk.mid};`
-        }
-      } else {
-        let ltokenData = await mysApi.getData('exchange', { token: sk.stoken, type: 2, mid: sk.mid })
-        let cookietokenData = await mysApi.getData('exchange', { token: sk.stoken, type: 4, mid: sk.mid })
-        if (!ltokenData?.data || !cookietokenData?.data) {
-          return { ok: false, reason: '刷新ck失败: 接口返回为空' }
-        } else {
-          ck = `ltoken_v2=${ltokenData.data?.token?.token};ltuid_v2=${sk.stuid};account_id_v2=${sk.stuid};cookie_token_v2=${cookietokenData.data?.token?.token};ltmid_v2=${sk.mid};account_mid_v2=${sk.mid};`
-        }
-      }
+      const { ok, ck, reason } = await MysApi.exchangeCkBySk(sk)
+      if (!ok) return { ok: false, reason }
 
       let mys = await MysUser.create(sk.stuid)
       if (!mys || !mys.ck) return { ok: false, reason: 'ck记录不存在' }
@@ -238,7 +256,19 @@ export default class MysApi {
     const isSr = this.game == 'sr'
     const isZzz = this.game == 'zzz'
     const isWd = this.game == 'wd'
-    if (isWd) {
+    const isPet = this.game == 'pet'
+    if (isPet) {
+      switch (_uid.slice(0, -8)) {
+        case '6':
+          return 'prod_official_us'// 美服
+        case '7':
+          return 'prod_official_eu'// 欧服
+        case '8':
+          return 'prod_official_asia'// 亚服
+        case '9':
+          return 'prod_official_cht'// 港澳台服
+      }
+    } else if (isWd) {
       switch (_uid.slice(0, -7)) {
         case '11':
           return 'cn_prod_bb01'// B服
@@ -275,7 +305,7 @@ export default class MysApi {
           return isSr ? 'prod_official_cht' : 'os_cht'// 港澳台服
       }
     }
-    return isWd ? 'cn_prod_gf01' : (isZzz || isSr) ? 'prod_gf_cn' : 'cn_gf01'// 官服
+    return isWd ? 'cn_prod_gf01' : (isPet| isZzz || isSr) ? 'prod_gf_cn' : 'cn_gf01'// 官服
   }
 
   async getData(type, data = {}, cached = false, refreshed = false) {
@@ -458,7 +488,7 @@ export default class MysApi {
       client = header_os
     }
 
-    let signgame = this.game == 'gs' ? 'hk4e' : this.game == 'sr' ? 'hkrpg' : this.game == 'zzz' ? 'zzz' : this.game == 'bh3' ? 'bh3' : this.game == 'bh2' ? 'bh2' : 'nxx'
+    let signgame = this.game == 'pet' ? 'hyg' : this.game == 'wd' ? 'nxx' : this.game == 'bh2' ? 'bh2' : this.game == 'bh3' ? 'bh3' : this.game == 'zzz' ? 'zzz' : this.game == 'sr' ? 'hkrpg' : 'hk4e'
     let x_rpc = {
       'x-rpc-device_model': 'XQ-BC52',
       'x-rpc-device_name': 'Sony XQ-BC52',

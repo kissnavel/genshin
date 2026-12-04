@@ -1,6 +1,8 @@
 import { Data } from '#miao'
 
 const games = [
+  { key: 'hna', name: '因缘精灵' },
+  { key: 'pet', name: '星布谷地' },
   { key: 'bh2', name: '崩坏学园2' },
   { key: 'bh3', name: '崩坏三' },
   { key: 'wd', name: '未定事件簿' },
@@ -42,6 +44,10 @@ const MysUtil = {
         return 'bh3'
       case 'bh2':
         return 'bh2'
+      case 'pet':
+        return 'pet'
+      case 'hna':
+        return 'hna'
       default:
         return 'gs'
     }

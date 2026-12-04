@@ -23,15 +23,15 @@ export class qrCode extends plugin {
                     fnc: 'upAllCookie'
                 },
                 {
-                    reg: '^#?(原神|星铁|绝区零)?(刷新|更新)(c|C)(oo)?k(ie)?$',
+                    reg: '^#?(原神|星铁|绝区零|星布)?(刷新|更新)(c|C)(oo)?k(ie)?$',
                     fnc: 'upCookie'
                 },
                 {
-                    reg: '^#?(原神|星铁|绝区零)?绑定(s|S)(to)?k(en)?$',
+                    reg: '^#?(原神|星铁|绝区零|星布)?绑定(s|S)(to)?k(en)?$',
                     fnc: 'bindStoken'
                 },
                 {
-                    reg: '^#?(原神|星铁|绝区零)?(扫码|二维码)(登录|绑定|登陆)$',
+                    reg: '^#?(原神|星铁|绝区零|星布)?(扫码|二维码)(登录|绑定|登陆)$',
                     fnc: 'qrCodeLogin'
                 },
                 {
@@ -43,7 +43,7 @@ export class qrCode extends plugin {
                     fnc: 'getStoken'
                 },
                 {
-                    reg: '^#?(原神|星铁|绝区零)?(s|S)(to)?k(en)?(帮助|教程)$',
+                    reg: '^#?(原神|星铁|绝区零|星布)?(s|S)(to)?k(en)?(帮助|教程)$',
                     fnc: 'helpStoken'
                 },
                 {
@@ -59,14 +59,14 @@ export class qrCode extends plugin {
         let msgs = [
             '[stoken帮助]',
             '方法一(仅支持国服)：',
-            '1、给机器人发送"(#/*/%)扫码登录"指令，并按照提示操作',
+            '1、给机器人发送"(#|*|%|，)扫码登录"指令，并按照提示操作',
             '2、提示绑定成功',
             '方法二(支持国服与国际服)：',
             '1、使用抓包软件抓取(米游社/hoyolab)APP主页的请求',
             '2、在抓取的请求头的Cookie内找到"stuid"、"stoken"、"mid"',
             '3、自行构造如下格式的stoken信息：',
             '{"stuid": "抓取的stuid", "stoken": "抓取的stoken", "mid": "抓取的mid"}',
-            '4、给机器人发送"(#/*/%)绑定sk"指令(需绑定对应游戏的uid)',
+            '4、给机器人发送"(#|*|%|，)绑定sk"指令(需绑定对应游戏的uid)',
             '5、机器人会提示发送stoken信息',
             '6、粘贴自行构造的stoken信息，并发送',
             '7、提示绑定成功'
@@ -144,13 +144,18 @@ export class qrCode extends plugin {
 
         e.ck = `ltoken_v2=${ltokenData.data?.token?.token};ltuid_v2=${Stuid};cookie_token_v2=${cookietokenData.data?.token?.token};account_mid_v2=${Mid};`
 
-        for (let biz of ['hk4e_cn', 'hkrpg_cn', 'nap_cn']) {
-            mysApi = new MysApi(Stuid, e.ck, { game: 'bbs' }, '', biz)
+        const preferredBiz = { gs: 'hk4e_cn', sr: 'hkrpg_cn', zzz: 'nap_cn', pet: 'hyg_cn' }[e.game]
+        let list
+        for (const biz of new Set([preferredBiz, 'hk4e_cn', 'hkrpg_cn', 'nap_cn', 'hyg_cn'].filter(Boolean))) {
+            mysApi = new MysApi(Stuid, e.ck, { game: 'bbs' }, 'cn_gf01', biz)
             res = await mysApi.getData('UserGame')
-            if (res?.data?.list.length !== 0) break
+            list = Array.isArray(res?.data?.list) ? res.data.list.filter(role => role?.game_uid && (!role.game_biz || role.game_biz === biz)) : []
+            if (list.length) {
+                list = list.map(role => ({ ...role, game_biz: biz }))
+                break
+            }
         }
-        let list = res?.data?.list
-        if (list.length == 0) return e.reply(`绑定stoken失败，无uid信息`)
+        if (!list?.length) return e.reply('绑定stoken失败，无uid信息')
 
         let info = {
             stuid: Stuid,
@@ -170,56 +175,7 @@ export class qrCode extends plugin {
             return { ok: false, reason: 'stoken信息不完整' }
         }
 
-        let game = ''
-        if (sk.type == 'hoyolab') {
-            if (/os_/.test(sk.region)) {
-                game = 'gs'
-            } else if (/official/.test(sk.region)) {
-                game = 'sr'
-            } else if (/_us|_eu|_jp|_sg/.test(sk.region)) {
-                game = 'zzz'
-            } else {
-                game = 'gs'
-            }
-        } else {
-            if (/cn_/.test(sk.region)) {
-                game = 'gs'
-            } else if (/_cn/.test(sk.region)) {
-                game = String(sk.uid || '').length < 10 ? 'zzz' : 'sr'
-            } else {
-                game = 'bbs'
-            }
-        }
-
-        let mysApi = new MysApi(sk.uid || sk.stuid, sk.sk, { game, log: false })
-        if (sk.type == 'hoyolab') {
-            let res = await mysApi.getData('getBySToken')
-            const tokens = res?.data?.tokens
-            const ltokenV2 = tokens?.find(t => Number(t.token_type) === 2)?.token || tokens?.[0]?.token
-            const cookieTokenV2 = tokens?.find(t => Number(t.token_type) === 4)?.token || tokens?.[1]?.token
-            if (!ltokenV2 || !cookieTokenV2 || (res?.retcode != null && Number(res.retcode) !== 0)) {
-                return { ok: false, reason: res?.message || '接口返回为空' }
-            }
-            return {
-                ok: true,
-                ck: `ltoken_v2=${ltokenV2};ltuid_v2=${sk.stuid};account_id_v2=${sk.stuid};cookie_token_v2=${cookieTokenV2};ltmid_v2=${sk.mid};account_mid_v2=${sk.mid};`
-            }
-        } else {
-            let ltokenData = await mysApi.getData('exchange', { token: sk.stoken, type: 2, mid: sk.mid })
-            let cookietokenData = await mysApi.getData('exchange', { token: sk.stoken, type: 4, mid: sk.mid })
-            const ltokenV2 = ltokenData?.data?.token?.token
-            const cookieTokenV2 = cookietokenData?.data?.token?.token
-            if (!ltokenV2 || (ltokenData?.retcode != null && Number(ltokenData.retcode) !== 0)) {
-                return { ok: false, reason: ltokenData?.message || '获取ltoken_v2失败' }
-            }
-            if (!cookieTokenV2 || (cookietokenData?.retcode != null && Number(cookietokenData.retcode) !== 0)) {
-                return { ok: false, reason: cookietokenData?.message || '获取cookie_token_v2失败' }
-            }
-            return {
-                ok: true,
-                ck: `ltoken_v2=${ltokenV2};ltuid_v2=${sk.stuid};account_id_v2=${sk.stuid};cookie_token_v2=${cookieTokenV2};ltmid_v2=${sk.mid};account_mid_v2=${sk.mid};`
-            }
-        }
+        return MysApi.exchangeCkBySk(sk)
     }
 
     async upCookie(e) {
@@ -321,9 +277,11 @@ export class qrCode extends plugin {
 
     async bindStoken(e) {
         if (e.group) return e.reply('请私聊发送指令')
-        let uid = await MysInfo.getUid(e, false)
+        const prefix = /^#?(原神|星铁|绝区零|星布)/.exec(e.msg)?.[1]
+        const game = { 原神: 'gs', 星铁: 'sr', 绝区零: 'zzz', 星布: 'pet' }[prefix] || 'gs'
+        e.game = game
+        const uid = await MysInfo.getUid(e, false)
         if (!uid) return e.reply('请绑定uid后再操作')
-        let game = e.game
         await redis.set(`genshin:bindStoken:${e.user_id}:uid`, uid, {
             EX: 120
         })
@@ -349,39 +307,35 @@ export class qrCode extends plugin {
             return false
         }
 
-        let sk = `stuid=${info.stuid};stoken=${info.stoken};mid=${info.mid}`
-        let uid = await redis.get(`genshin:bindStoken:${this.e.user_id}:uid`)
-        let game = await redis.get(`genshin:bindStoken:${this.e.user_id}:game`)
-
-        let mysApi = new MysApi(uid, sk, { game })
-        if (!/^(1[0-9]|[6-9])[0-9]{8}/i.test(uid)) {
-            let ltokenData = await mysApi.getData('exchange', { token: info.stoken, type: 2, mid: info.mid })
-            let cookietokenData = await mysApi.getData('exchange', { token: info.stoken, type: 4, mid: info.mid })
-            if (!ltokenData?.data || !cookietokenData?.data) {
-                await this.e.reply('绑定stoken失败，异常：接口返回为空\n请确认发送的stoken是否有效')
-                this.finish('toBindStoken')
-                return false
-            }
-            this.e.ck = `ltoken_v2=${ltokenData.data?.token?.token};ltuid_v2=${info.stuid};cookie_token_v2=${cookietokenData.data?.token?.token};account_mid_v2=${info.mid};`
-        } else {
-            let res = await mysApi.getData('getBySToken')
-            if (!res?.data) {
-                await this.e.reply(`绑定stoken失败，异常：${res?.message || "接口返回为空"}\n请确认发送的stoken是否有效`)
-                this.finish('toBindStoken')
-                return false
-            }
-
-            this.e.ck = `ltoken_v2=${res?.data?.tokens[0]?.token};ltuid_v2=${info.stuid};cookie_token_v2=${res?.data?.tokens[1]?.token};account_mid_v2=${info.mid};`
-        }
-
-        mysApi = new MysApi(uid, this.e.ck, { game })
-        let res = await mysApi.getData('UserGame')
-        let list = res?.data?.list
-        if (list.length == 0) {
-            await this.e.reply(`绑定stoken失败，无uid信息`)
+        const uid = await redis.get(`genshin:bindStoken:${this.e.user_id}:uid`)
+        const game = await redis.get(`genshin:bindStoken:${this.e.user_id}:game`)
+        const bizPrefix = { gs: 'hk4e', sr: 'hkrpg', zzz: 'nap', pet: 'hyg' }[game]
+        if (!uid || !bizPrefix) {
+            await this.e.reply('绑定会话已失效，请重新发送绑定SK指令')
             this.finish('toBindStoken')
             return false
         }
+        const mysApi = new MysApi(uid, '', { game })
+        const type = /cn_|_cn/.test(mysApi.server) ? 'mys' : 'hoyolab'
+        const biz = `${bizPrefix}_${type === 'mys' ? 'cn' : 'global'}`
+        const { ok, ck, reason } = await MysApi.exchangeCkBySk({ ...info, type })
+        if (!ok) {
+            await this.e.reply(`绑定stoken失败，异常：${reason}\n请确认发送的stoken是否有效`)
+            this.finish('toBindStoken')
+            return false
+        }
+
+        mysApi.cookie = ck
+        const res = await mysApi.getData('UserGame')
+        const role = Array.isArray(res?.data?.list) && res.data.list.find(role =>
+            String(role?.game_uid) === String(uid) && (!role.game_biz || role.game_biz === biz))
+        if (!role) {
+            await this.e.reply('绑定stoken失败，该账号未找到当前游戏的绑定UID')
+            this.finish('toBindStoken')
+            return false
+        }
+        const list = [{ ...role, game_biz: biz }]
+        this.e.ck = ck
         let msg = new qrcode(this.e).bindStoken(this.e, list, info)
         await this.e.reply(msg)
 

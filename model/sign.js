@@ -48,7 +48,7 @@ export default class MysSign extends base {
         let totalSignCount = 0
 
         for (let g of this.set.game) {
-            let name = g == 'gs' ? '原神' : g == 'sr' ? '崩坏：星穹铁道' : g == 'zzz' ? '绝区零' : g == 'bh3' ? '崩坏三' : g == 'bh2' ? '崩坏学园2' : '未定事件簿'
+            let name = g == 'pet' ? '星布谷地' : g == 'wd' ? '未定事件簿' : g == 'bh2' ? '崩坏学园2' : g == 'bh3' ? '崩坏三' : g == 'zzz' ? '绝区零' : g == 'sr' ? '崩坏：星穹铁道' : '原神'
             let gameData = {
                 name,
                 results: []
@@ -445,7 +445,7 @@ export default class MysSign extends base {
 
             let smsg = `\n`
             for (let game of this.set.game)
-                smsg += `${game == 'gs' ? '原神' : game == 'sr' ? '星铁' : game == 'zzz' ? '绝区零' : game == 'bh3' ? '崩三' : game == 'bh2' ? '崩二' : '未定'}：${uids[game].length}|`
+                smsg += `${game == 'pet' ? '星布谷地' : game == 'wd' ? '未定' : game == 'bh2' ? '崩二' : game == 'bh3' ? '崩三' : game == 'zzz' ? '绝区零' : game == 'sr' ? '星铁' : '原神'}：${uids[game].length}|`
             tips.push(smsg)
 
             tips.push(`\n未签：${noSignNum}个`)
@@ -467,7 +467,7 @@ export default class MysSign extends base {
 
             for (let g of this.set.game) {
                 if (abortSign) break
-                let name = g == 'gs' ? '原神' : g == 'sr' ? '星铁' : g == 'zzz' ? '绝区零' : g == 'bh3' ? '崩三' : g == 'bh2' ? '崩二' : '未定'
+                let name = g == 'pet' ? '星布谷地' : g == 'wd' ? '未定' : g == 'bh2' ? '崩二' : g == 'bh3' ? '崩三' : g == 'zzz' ? '绝区零' : g == 'sr' ? '星铁' : '原神'
                 for (let i = 0; i < uids[g].length; i++) {
                     if (abortSign) break
                     this.ckNum = Number(i) + 1
@@ -519,12 +519,12 @@ export default class MysSign extends base {
             const END = moment().unix()
             let msg = `【签到任务完成】\n总耗时：${Cfg.countTime(END - START)}`
             for (let game of this.set.game)
-                msg += `\n${game == 'gs' ? '原神' : game == 'sr' ? '崩坏：星穹铁道' : game == 'zzz' ? '绝区零' : game == 'bh3' ? '崩坏三' : game == 'bh2' ? '崩坏学园2' : '未定事件簿'}：\n成功：${sucNum[game]} | 已签：${finshNum[game]} | 失败：${failNum[game]}`
+                msg += `\n${game == 'pet' ? '星布谷地' : game == 'wd' ? '未定事件簿' : game == 'bh2' ? '崩坏学园2' : game == 'bh3' ? '崩坏三' : game == 'zzz' ? '绝区零' : game == 'sr' ? '崩坏：星穹铁道' : '原神'}：\n成功：${sucNum[game]} | 已签：${finshNum[game]} | 失败：${failNum[game]}`
 
             msg += `\n失效ck：\n`
             for (let game of this.set.game)
                 if (invalidNum[game] > 0)
-                    msg += `${game == 'gs' ? '原神' : game == 'sr' ? '星铁' : game == 'zzz' ? '绝区零' : game == 'bh3' ? '崩三' : game == 'bh2' ? '崩二' : '未定'}：${invalidNum[game]}|`
+                    msg += `${game == 'pet' ? '星布谷地' : game == 'wd' ? '未定' : game == 'bh2' ? '崩二' : game == 'bh3' ? '崩三' : game == 'zzz' ? '绝区零' : game == 'sr' ? '星铁' : '原神'}：${invalidNum[game]}|`
 
             msg += '\n'
             let qq = invalidqq.slice()
@@ -549,7 +549,7 @@ export default class MysSign extends base {
                 msg += `\n刷新ck：\n`
                 for (let game of this.set.game)
                     if (refreshNum[game] > 0)
-                        msg += `${game == 'gs' ? '原神' : game == 'sr' ? '星铁' : game == 'zzz' ? '绝区零' : game == 'bh3' ? '崩三' : game == 'bh2' ? '崩二' : '未定'}：${refreshNum[game]}|`
+                        msg += `${game == 'pet' ? '星布谷地' : game == 'wd' ? '未定' : game == 'bh2' ? '崩二' : game == 'bh3' ? '崩三' : game == 'zzz' ? '绝区零' : game == 'sr' ? '星铁' : '原神'}：${refreshNum[game]}|`
                 msg += '\n'
                 let refreshQqNum = this.set.invalid || 2
                 msg += refreshqq.map((e, i) => {
@@ -627,47 +627,8 @@ export default class MysSign extends base {
         for (let i of ltuids) {
             if (skid != `${sks[i].stuid}_${qq}`) continue
 
-            let game = ''
-            if (sks[i].type == 'hoyolab') {
-                if (/os_/.test(sks[i].region)) {
-                    game = 'gs'
-                } else if (/official/.test(sks[i].region)) {
-                    game = 'sr'
-                } else if (/_us|_eu|_jp|_sg/.test(sks[i].region)) {
-                    game = 'zzz'
-                }
-            } else {
-                if (/cn_/.test(sks[i].region)) {
-                    game = 'gs'
-                } else if (/_cn/.test(sks[i].region)) {
-                    if (sks[i].uid.length < 10) {
-                        game = 'zzz'
-                    } else {
-                        game = 'sr'
-                    }
-                }
-            }
-            let mysApi = new MysApi(sks[i].uid, sks[i].sk, { game: game })
-
-            let ck
-            if (sks[i].type == 'hoyolab') {
-                let res = await mysApi.getData('getBySToken')
-                if (!res?.data) {
-                    logger.error(`[刷新ck]stuid:${sks[i].stuid},请求异常：${res?.message || '无返回'}`)
-                    return { ok: false, reason: '刷新ck异常' }
-                } else {
-                    ck = `ltoken_v2=${res?.data?.tokens[0].token};ltuid_v2=${sks[i].stuid};account_id_v2=${sks[i].stuid};cookie_token_v2=${res?.data?.tokens[1].token};ltmid_v2=${sks[i].mid};account_mid_v2=${sks[i].mid};`
-                }
-            } else {
-                let ltokenData = await mysApi.getData('exchange', { token: sks[i].stoken, type: 2, mid: sks[i].mid })
-                let cookietokenData = await mysApi.getData('exchange', { token: sks[i].stoken, type: 4, mid: sks[i].mid })
-                if (!ltokenData?.data || !cookietokenData?.data) {
-                    logger.error(`[刷新ck]stuid:${sks[i].stuid},请求异常：无返回`)
-                    return { ok: false, reason: '刷新ck异常' }
-                } else {
-                    ck = `ltoken_v2=${ltokenData.data?.token?.token};ltuid_v2=${sks[i].stuid};account_id_v2=${sks[i].stuid};cookie_token_v2=${cookietokenData.data?.token?.token};ltmid_v2=${sks[i].mid};account_mid_v2=${sks[i].mid};`
-                }
-            }
+            const { ok: exchanged, ck, reason } = await MysApi.exchangeCkBySk(sks[i])
+            if (!exchanged) return { ok: false, reason }
 
             /** 用独立的e对象绑定，不把ck写回共享的事件对象，避免污染其它用户 */
             let bindE = { user_id: qq, ck, AutoupCookie: true, logFnc: this.e?.logFnc }

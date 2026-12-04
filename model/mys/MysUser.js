@@ -353,10 +353,12 @@ export default class MysUser extends BaseModel {
       'nxx_tw',
       'bh3_cn',
       'bh3_global',
-      'bh2_cn'
+      'bh2_cn',
+      'hyg_cn',
+      'hyg_global'
     ].includes(v.game_biz))
     if (!playerList || playerList.length <= 0) {
-      return err('该账号尚未绑定原神、星铁、绝区零、未定、崩三或崩二角色')
+      return err('该账号尚未绑定原神、星铁、绝区零、未定、崩三、崩二或星布谷地角色')
     }
 
     this.gsUids = []
@@ -391,6 +393,9 @@ export default class MysUser extends BaseModel {
         return 'bh3'
       case 'bh2_cn':
         return 'bh2'
+      case 'hyg_cn':
+      case 'hyg_global':
+        return 'pet'
       default:
         return 'gs'
     }

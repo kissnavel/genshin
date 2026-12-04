@@ -7,8 +7,11 @@ import MysApi from '../model/mys/mysApi.js'
 import MysInfo from '../model/mys/mysInfo.js'
 import NoteUser from '../model/mys/NoteUser.js'
 import CdkExchange from '../model/CdkExchange.js'
+import { getCnCodes } from '../model/CnCodes.js'
 
 const PENDING_CODES_TTL = 60 * 60 * 6
+const cnCodeReg = /^(#|\*|%|％|，|,)?(原神|星铁|崩铁|绝区零|星布(?:谷地)?)?国服可用兑换码$/
+const useCodeReg = /^(#|\*)?(原神|星铁|绝区零|星布(?:谷地)?)?(兑换码使用|cdk-u)/
 
 export class exchange extends plugin {
   constructor() {
@@ -23,15 +26,45 @@ export class exchange extends plugin {
           fnc: 'getCode'
         },
         {
-          reg: /^(#|\*)?(原神|星铁|绝区零)?国际服可用兑换码$/,
+          reg: cnCodeReg,
+          fnc: 'cncode'
+        },
+        {
+          reg: /^(#|\*)?(原神|星铁|绝区零|星布(?:谷地)?)?国际服可用兑换码$/,
           fnc: 'hoyocode'
         },
         {
-          reg: /^(#|\*)?(原神|星铁|绝区零)?(兑换码使用|cdk-u).*/,
+          reg: useCodeReg,
           fnc: 'useCode'
         }
       ]
     })
+  }
+
+  async cncode() {
+    let [, prefix, name] = this.e.msg.match(cnCodeReg)
+    let game = {
+      原神: 'gs', 星铁: 'sr', 崩铁: 'sr', 绝区零: 'zzz', 星布: 'pet', 星布谷地: 'pet'
+    }[name] || { '*': 'sr', '%': 'zzz', '％': 'zzz', '，': 'pet', ',': 'pet' }[prefix] || this.gameKey
+    let gametype = { gs: '#', sr: '*', zzz: '%', pet: '，' }[game]
+    if (!gametype) return false
+    this.e.game = game
+    let title = this.gameName
+    let result
+    try {
+      result = await getCnCodes(game)
+    } catch (error) {
+      logger.warn(`[兑换码] ${game} 国服查询失败：${error.message}`)
+      return this.e.reply(`${title}国服兑换码来源暂时无法读取，请稍后再试`)
+    }
+    if (!result) return this.e.reply(`暂未接入${title}国服的可用兑换码来源`)
+    let { codes, url, unverified = [] } = result
+    if (!codes.length) return this.e.reply(`${title}国服来源未列出可用兑换码\n来源：${url}`)
+
+    let tips = [`来源：${url}`]
+    if (unverified.length) tips.push(`有效状态待核实：${unverified.join('、')}`)
+    tips.push(`可使用命令“${gametype}兑换码使用 兑换码”进行兑换`)
+    return this.replyCodeList(codes, gametype, 'mys', [`${title}国服可用兑换码：`], tips)
   }
 
   async getCode() {
@@ -121,7 +154,7 @@ export class exchange extends plugin {
   }
 
   get gameName() {
-    return { gs: '原神', sr: '崩坏：星穹铁道', zzz: '绝区零' }[this.gameKey] || '米游社'
+    return { gs: '原神', sr: '崩坏：星穹铁道', zzz: '绝区零', pet: '星布谷地' }[this.gameKey] || '米游社'
   }
 
   /** 保存本次获取到的兑换码，返回随机令牌，供“批量兑换全部”按钮共享使用 */
@@ -357,6 +390,7 @@ export class exchange extends plugin {
 
   async hoyocode() {
     let url; let gametype
+    if (/^#?星布(?:谷地)?国际服/.test(this.e.msg)) this.e.game = 'pet'
     let game = this.gameKey
     if (game == 'gs') {
       url = 'https://genshin.hoyoverse.com/zh-tw/gift'
@@ -367,6 +401,9 @@ export class exchange extends plugin {
     } else if (game == 'zzz') {
       url = 'https://zenless.hoyoverse.com/redemption'
       gametype = '%'
+    } else if (game == 'pet') {
+      url = 'https://planet.hoyoverse.com/zh-cn/redeem'
+      gametype = '，'
     }
 
     let codes = await this.gethoyoCode()
@@ -388,6 +425,8 @@ export class exchange extends plugin {
       url = 'https://gamewith.jp/houkaistarrail/article/show/396232'
     } else if (game == 'zzz') {
       url = 'https://gamewith.jp/zenless/452252'
+    } else if (game == 'pet') {
+      url = 'https://gamewith.jp/petitplanet/590708'
     }
 
     let response = await fetch(url)
@@ -420,7 +459,10 @@ export class exchange extends plugin {
 
   // 兑换码使用，支持一次携带多个兑换码，或点击“批量兑换全部”按钮
   async useCode() {
-    let raw = String(this.e.msg || '').replace(/^(#|\*)?(原神|星铁|绝区零)?(兑换码使用|cdk-u)/, '').trim()
+    const msg = String(this.e.msg || '')
+    const prefix = useCodeReg.exec(msg)?.[2]
+    if (prefix === '星布' || prefix === '星布谷地') this.e.game = 'pet'
+    let raw = msg.replace(useCodeReg, '').trim()
     let game = this.gameKey
     let codes = []
     let pending

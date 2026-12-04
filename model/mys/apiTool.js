@@ -199,6 +199,13 @@ export default class apiTool {
           },
           types: 'exchange'
         },
+        getBySToken: {
+          url: `${pass_api_os}account/ma-passport/token/getBySToken?lrsag=1`,
+          body: {
+            dst_token_types: [2, 4]
+          },
+          types: 'getBySToken'
+        },
         material: {
           url: `${bbs_api_os}community/painter/wapi/circle/channel/guide/material`,
           query: `game_id=${data.game_id}`,
@@ -1043,6 +1050,136 @@ export default class apiTool {
             seed_time: new Date().getTime() + ''
           }
         },
+        deviceLogin: {
+          url: `${bbs_api}apihub/api/deviceLogin`,
+          body: {
+            app_version: '2.118.1',
+            device_id: data.deviceId,
+            device_name: `${deviceBrand}${modelName}`,
+            os_version: '33',
+            platform: 'Android',
+            registration_id: this.generateSeed(19)
+          }
+        },
+        saveDevice: {
+          url: `${bbs_api}apihub/api/saveDevice`,
+          body: {
+            app_version: '2.118.1',
+            device_id: data.deviceId,
+            device_name: `${deviceBrand}${modelName}`,
+            os_version: '33',
+            platform: 'Android',
+            registration_id: this.generateSeed(19)
+          }
+        }
+      },
+      pet: {
+        ...(['prod_gf_cn'].includes(this.server) ? {
+          UserGame: {
+            url: `${host}binding/api/getUserGameRolesByCookie`,
+            query: `game_biz=hyg_cn&region=${this.server}&game_uid=${this.uid}`
+          },
+          sign: {
+            url: `${host}event/luna/hyg/sign`,// 国服星布谷地签到
+            body: { act_id: 'e202611241658231', region: this.server, uid: this.uid, lang: 'zh-cn' },
+            types: 'sign'
+          },
+          sign_info: {
+            url: `${host}event/luna/hyg/info`,
+            query: `lang=zh-cn&act_id=e202611241658231&region=${this.server}&uid=${this.uid}`,
+            types: 'sign'
+          },
+          sign_home: {
+            url: `${host}event/luna/hyg/home`,
+            query: 'lang=zh-cn&act_id=e202611241658231',
+            types: 'sign'
+          },
+          exchange: {
+            url: `${pass_api}account/ma-cn-session/app/exchange`,
+            body: {
+              src_token: {
+                token: data.token,
+                token_type: 1
+              },
+              mid: data.mid,
+              dst_token_type: data.type
+            },
+            types: 'exchange'
+          },
+          useCdk: {
+            url: 'https://hyg-sdk.mihoyo.com/common/apicdkey/api/webExchangeCdkeyRisk',
+            body: {
+              cdkey: data.cdk,
+              game_biz: 'hyg_cn',
+              lang: 'zh-cn',
+              region: this.server,
+              uid: this.uid
+            }
+          },
+          getFp: {
+            url: `${hostPublicData}device-fp/api/getFp`,
+            body: {
+              app_name: 'bbs_cn',
+              bbs_device_id: `${this.uuid}`,
+              device_fp: '38d805c20d53d',
+              device_id: 'cc57c40f763ae4cc',
+              ext_fields: `{"proxyStatus":1,"isRoot":0,"romCapacity":"768","deviceName":"${modelName}","productName":"${productName}","romRemain":"657","hostname":"BuildHost","screenSize":"1096x2434","isTablet":0,"aaid":"${this.uuid}","model":"${modelName}","brand":"${deviceBrand}","hardware":"qcom","deviceType":"${deviceType}","devId":"REL","serialNumber":"unknown","sdCapacity":224845,"buildTime":"1692775759000","buildUser":"BuildUser","simState":1,"ramRemain":"115803","appUpdateTimeDiff":1794929333391,"deviceInfo":"${deviceInfo}","vaid":"${this.uuid}","buildType":"user","sdkVersion":"33","ui_mode":"UI_MODE_TYPE_NORMAL","isMockLocation":0,"cpuType":"arm64-v8a","isAirMode":0,"ringMode":2,"chargeStatus":1,"manufacturer":"${deviceBrand}","emulatorStatus":0,"appMemory":"768","osVersion":"${osVersion}","vendor":"unknown","accelerometer":"1.8478572x6.262017x7.4356966","sdRemain":115675,"buildTags":"release-keys","packageName":"com.mihoyo.hyperion","networkType":"WiFi","oaid":"${oaid}","debugStatus":1,"ramCapacity":"224845","magnetometer":"-28.593752x2.775x80.7375","display":"${deviceDisplay}","appInstallTimeDiff":1740498108042,"packageVersion":"2.44.0","gyroscope":"0.0030543238x-0.004123337x0.007788526","batteryStatus":88,"hasKeyboard":0,"board":"${board}"}`,
+              platform: '2',
+              seed_id: `${this.uuid}`,
+              seed_time: new Date().getTime() + ''
+            }
+          }
+        } : {
+          UserGame: {
+            url: `${host}binding/api/getUserGameRolesByCookie`,
+            query: `game_biz=hyg_global&region=${this.server}&game_uid=${this.uid}`
+          },
+          sign: {
+            url: `${hostRecord}event/luna/hyg/os/sign`,// 国际服星布谷地签到
+            body: { act_id: 'e202611201450041', lang: 'zh-cn' },
+            types: 'sign'
+          },
+          sign_info: {
+            url: `${hostRecord}event/luna/hyg/os/info`,
+            query: 'lang=zh-cn&act_id=e202611201450041',
+            types: 'sign'
+          },
+          sign_home: {
+            url: `${hostRecord}event/luna/hyg/os/home`,
+            query: 'lang=zh-cn&act_id=e202611201450041',
+            types: 'sign'
+          },
+          getBySToken: {
+            url: `${pass_api_os}account/ma-passport/token/getBySToken?lrsag=1`,
+            body: {
+              dst_token_types: [2, 4]
+            },
+            types: 'getBySToken'
+          },
+          useCdk: {
+            url: 'https://hyg-sdk-os.hoyoverse.com/common/apicdkey/api/webExchangeCdkeyRisk',
+            body: {
+              cdkey: data.cdk,
+              game_biz: 'hyg_global',
+              lang: 'zh-cn',
+              region: this.server,
+              uid: this.uid
+            }
+          },
+          getFp: {
+            url: `${hostPublicData}device-fp/api/getFp`,
+            body: {
+              app_name: 'bbs_oversea',
+              device_fp: '38d7f4c72b736',
+              device_id: 'cc57c40f763ae4cc',
+              ext_fields: `{"proxyStatus":1,"isRoot":0,"romCapacity":"768","deviceName":"${modelName}","productName":"${productName}","romRemain":"738","hostname":"BuildHost","screenSize":"1096x2434","isTablet":0,"model":"${modelName}","brand":"${deviceBrand}","hardware":"qcom","deviceType":"${deviceType}","devId":"REL","serialNumber":"unknown","sdCapacity":224845,"buildTime":"1692775759000","buildUser":"BuildUser","simState":1,"ramRemain":"115710","appUpdateTimeDiff":1794929519098,"deviceInfo":"${deviceInfo}","buildType":"user","sdkVersion":"33","ui_mode":"UI_MODE_TYPE_NORMAL","isMockLocation":0,"cpuType":"arm64-v8a","isAirMode":0,"ringMode":2,"app_set_id":"${this.uuid}","chargeStatus":3,"manufacturer":"${deviceBrand}","emulatorStatus":0,"appMemory":"768","adid":"${this.uuid}","osVersion":"${osVersion}","vendor":"unknown","accelerometer":"0.2865405x7.4273214x6.939784","sdRemain":115582,"buildTags":"release-keys","packageName":"com.mihoyo.hoyolab","networkType":"WiFi","debugStatus":1,"ramCapacity":"224845","magnetometer":"13.81875x-14.6625x82.443756","display":"${deviceDisplay}","appInstallTimeDiff":1740498134990,"packageVersion":"2.44.0","gyroscope":"-0.20586143x-0.11514801x-0.019089524","batteryStatus":88,"hasKeyboard":0,"board":"${board}"}`,
+              hoyolab_device_id: `${this.uuid}`,
+              platform: '2',
+              seed_id: `${this.uuid}`,
+              seed_time: new Date().getTime() + ''
+            }
+          }
+        }),
         deviceLogin: {
           url: `${bbs_api}apihub/api/deviceLogin`,
           body: {

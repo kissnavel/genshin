@@ -56,9 +56,10 @@ export default class qrCode extends base {
             mid: info.mid,
             uid: list[0].game_uid,
             userId: e.user_id,
-            type: /cn_|_cn/.test(list[0].region) ? 'mys' : 'hoyolab',
+            type: list[0].game_biz ? (/_cn/.test(list[0].game_biz) ? 'mys' : 'hoyolab') : (/cn_|_cn/.test(list[0].region) ? 'mys' : 'hoyolab'),
             region_name: list[0].region_name,
-            region: list[0].region
+            region: list[0].region,
+            game_biz: list[0].game_biz
         }
         Cfg.saveSk(e.user_id, datalist)
         let msg = 'stoken绑定成功您可通过下列指令进行操作:'

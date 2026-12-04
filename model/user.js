@@ -141,11 +141,12 @@ export default class User extends base {
 
   /** 绑定uid，若有ck的话优先使用ck-uid */
   async bingUid() {
+    const pet = /[1-9][0-9]{8}/g
     const bh2 = /[1-9][0-9]{5,7}/g
     const bh3 = /[1-9][0-9]{7,9}/g
     const wd = /[1-9][0-9]{7,8}/g
     const zzz = /(1[0-9]|[1-9])[0-9]{8}|[1-9][0-9]{7}/g
-    let uid = this.e.msg.match(this.e.game == 'bh2' ? bh2 : this.e.game == 'bh3' ? bh3 : this.e.game == 'wd' ? wd : this.e.game == 'zzz' ? zzz : /(18|[1-9])[0-9]{8}/g)
+    let uid = this.e.msg.match(this.e.game == 'pet' ? pet : this.e.game == 'bh2' ? bh2 : this.e.game == 'bh3' ? bh3 : this.e.game == 'wd' ? wd : this.e.game == 'zzz' ? zzz : /(18|[1-9])[0-9]{8}/g)
     if (!uid) return
     uid = uid[0]
     let user = await this.user()
@@ -207,7 +208,9 @@ export default class User extends base {
       { key: 'zzz', name: '绝区零' },
       { key: 'wd', name: '未定事件簿' },
       { key: 'bh3', name: '崩坏三' },
-      { key: 'bh2', name: '崩坏学园2' }
+      { key: 'bh2', name: '崩坏学园2' },
+      { key: 'pet', name: '星布谷地' },
+      { key: 'hna', name: '因缘精灵' }
     ]
     lodash.forEach(uids, (ds) => {
       ds.uidList = user.getUidList(ds.key)

@@ -14,7 +14,7 @@
 6、本仓库已整合：“<a href="https://github.com/ctrlcvs/xiaoyao-cvs-plugin">xiaoyao-cvs-plugin</a>”仓库的扫码登录、刷新ck等功能。
 
 ## 较原仓库新增的部分功能
-1、本仓库支持绑定原神、星铁、绝区零、崩三、崩二、未定，支持国际服与国服，已完善查询逻辑，崩三、崩二、未定可基于本仓库自行开发查询功能。
+1、本仓库支持绑定原神、星铁、绝区零、崩三、崩二、未定、星布谷地，支持国际服与国服，已完善查询逻辑，崩三、崩二、未定、星布谷地可基于本仓库自行开发查询功能。
 
 2、“<a href="https://github.com/ctrlcvs/xiaoyao-cvs-plugin">xiaoyao-cvs-plugin</a>”仓库存储sk的yaml文件可复制进本仓库的yaml文件夹内使用，其余需调用此文件的插件需自行修改至本仓库存储路径。
 
