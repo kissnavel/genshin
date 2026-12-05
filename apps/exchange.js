@@ -59,6 +59,12 @@ export class exchange extends plugin {
     }
     if (!result) return this.e.reply(`暂未接入${title}国服的可用兑换码来源`)
     let { codes, url, unverified = [] } = result
+    if (game === 'pet') {
+      return this.replyCodeList(codes, gametype, 'mys', [`${title}国服兑换码（汇总）：`], [
+        `来源：3DM 网游攻略（第三方汇总）\n${url}`,
+        '仅适用于国服。此列表不是首发或实时有效性核验；点击下方按钮可为当前绑定的国服角色批量兑换，也可在游戏内手动兑换。'
+      ])
+    }
     if (!codes.length) return this.e.reply(`${title}国服来源未列出可用兑换码\n来源：${url}`)
 
     let tips = [`来源：${url}`]

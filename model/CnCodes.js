@@ -4,7 +4,7 @@ const sources = {
   gs: 'https://gachage.win/zh/genshin/codes/',
   sr: 'https://gachage.win/zh/hsr/codes/',
   zzz: 'https://gachage.win/zh/zzz/codes/',
-  pet: 'https://www.taptap.cn/moment/877845799952714570'
+  pet: 'https://ol.3dmgame.com/gl/360964.html'
 }
 
 function readGachage(html, now) {
@@ -24,31 +24,25 @@ function readGachage(html, now) {
   return { codes: [...codes], unverified: [...unverified] }
 }
 
-// 收录明确的国服福利和平台头像码；未公布截止时间的条目标为待核实。
-function readTapTap(html, now) {
+// 3DM 的国服开服攻略：只接受正文标题下、开服说明和配图之后的连续独立码段。
+function read3dmPet(html) {
+  const article = html.replace(/<!--[\s\S]*?-->/g, '')
+    .match(/<div\s+class="warp_center"\s*>([\s\S]*?)<\/div>/i)?.[1]
+  const section = article?.match(/<h3>\s*星布谷地兑换码大全\s*<\/h3>\s*<p\b[^>]*>\s*一、兑换码\s*<\/p>([\s\S]*?)<p\b[^>]*>\s*二、使用方法\s*<\/p>/i)?.[1]
+  // 要求开服说明及独立配图，遇到分隔段后不再读取正文。
+  const list = section?.match(/^\s*<p\b[^>]*>\s*《星布谷地》现已公测[^<]*<\/p>\s*<p\b[^>]*>\s*<img\b[^>]*>\s*<\/p>([\s\S]*?)<p\b[^>]*>\s*---\s*<\/p>/i)?.[1].trim() || ''
+  const row = /\s*<p\b[^>]*>\s*([A-Za-z0-9_-]{3,64})\s*<\/p>/gy
   const codes = new Set()
-  const unverified = new Set()
-  let inCodeSection = false
-  let foundSection = false
-  for (const [, body] of html.matchAll(/<div\b(?=[^>]*\bclass="[^"]*\btap-rich-content__row-paragraph\b)(?=[^>]*\sdata-rich-content-index=")[^>]*>([\s\S]*?)<\/div>/g)) {
-    const text = body.replace(/<[^>]*>/g, '').trim()
-    if (text === '兑换码') {
-      inCodeSection = foundSection = true
-      continue
-    }
-    if (!inCodeSection) continue
-    if (text === '兑换方式') break
-    const row = text.match(/^\d+[.、]\s*([A-Z\d_-]{3,64})\s*[｜|]\s*(.+)$/i)
-    if (!row) continue
-    const [, code, description] = row
-    if (!/^(?:国服(?:[，,\s]|$)|公测暖心小礼|(?:B站|TapTap|好游快爆|4399)专属头像)/i.test(description)) continue
-    const expires = description.match(/截止[：:]\s*(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s*[（(]UTC\+8[）)]/i)
-    if (expires && !(Date.parse(`${expires[1]}T${expires[2]}:00+08:00`) > now)) continue
+  let end = 0
+  while (end < list.length) {
+    const code = row.exec(list)?.[1]
+    // 此列表也包含纯字母码；遇到非独立码段时整段拒绝。
+    if (!code) break
     codes.add(code)
-    if (!expires) unverified.add(code)
+    end = row.lastIndex
   }
-  if (!foundSection) throw new Error('找不到星布谷地公告的兑换码段落')
-  return { codes: [...codes], unverified: [...unverified] }
+  if (!codes.size || end !== list.length) throw new Error('找不到星布谷地国服兑换码段落，或来源格式已变化')
+  return { codes: [...codes], unverified: [...codes] }
 }
 
 async function readSource(url, parse, now) {
@@ -57,30 +51,7 @@ async function readSource(url, parse, now) {
   return { url, ...parse(await res.text(), now) }
 }
 
-async function readLaunchPv() {
-  const vid = 'BV15Pkvz1Ejj'
-  const res = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${vid}`, { signal: AbortSignal.timeout(10_000) })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const { code: retcode, data } = await res.json()
-  const code = retcode === 0 && data?.owner?.mid === 3546622923377024 && data.desc?.match(/萌物登星兑换码[：:]\s*([A-Z0-9_-]{3,64})\s*[，,]/i)?.[1]
-  if (!code) throw new Error('找不到星布谷地开服 PV 兑换码')
-  return { url: `https://www.bilibili.com/video/${vid}/`, codes: [code], unverified: [code] }
-}
-
 export async function getCnCodes(game, now = Date.now()) {
   if (!Object.hasOwn(sources, game)) return null
-  const url = sources[game]
-  if (game !== 'pet') return readSource(url, readGachage, now)
-
-  const results = await Promise.allSettled([
-    readSource(url, readTapTap, now),
-    readLaunchPv()
-  ])
-  const available = results.filter(result => result.status === 'fulfilled').map(result => result.value)
-  if (!available.length) throw results[0].reason
-  return {
-    url: available.map(result => result.url).join('\n来源：'),
-    codes: [...new Set(available.flatMap(result => result.codes))],
-    unverified: [...new Set(available.flatMap(result => result.unverified))]
-  }
+  return readSource(sources[game], game === 'pet' ? read3dmPet : readGachage, now)
 }
