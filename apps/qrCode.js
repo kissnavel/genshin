@@ -55,7 +55,7 @@ export class qrCode extends plugin {
     }
 
     async helpStoken(e) {
-        let gametype = e.game == 'zzz' ? '%' : e.game == 'sr' ? '*' : '#'
+        let gametype = e.game == 'pet' ? '，' : e.game == 'zzz' ? '%' : e.game == 'sr' ? '*' : '#'
         let msgs = [
             '[stoken帮助]',
             '方法一(仅支持国服)：',
