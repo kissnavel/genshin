@@ -33,7 +33,9 @@ export default class MysApi {
 
     this.types = [
       'test_nine',
+      'test_nineV4',
       'recognize',
+      'recognizeV4',
       'results',
       'in',
       'res',
@@ -48,6 +50,7 @@ export default class MysApi {
 
     this.gttypes = [
       'recognize',
+      'recognizeV4',
       'results'
     ]
   }
@@ -72,7 +75,8 @@ export default class MysApi {
     if (!res) return false
     let retcode = Number(res.retcode)
     if (![-1, -100, 1001, 10001, 10103].includes(retcode)) return false
-    return /(登录|login|ck失效|cookie.*失效)/i.test(res.message || '')
+    let message = String(res?.data?.msg || res?.data?.message || res.message || '')
+    return /(登录|login|ck失效|cookie.*失效|未登录|请先登录)/i.test(message)
   }
 
   /**
@@ -338,15 +342,17 @@ export default class MysApi {
             bindInfo = null
           }
         }
-        const { deviceFp } = await getDeviceFp.Fp(this.uid, this.cookie, this.game, this.biz, this.server)
+        let device_id = await redis.get(`genshin:device_fp:${ltuid}:id`) || await redis.get(`ZZZ:DEVICE_FP:${ltuid}:ID`)
+        // 调用方显式指定设备时优先使用，避免自动兑换的固定随机设备被绑定设备覆盖
+        if (device_id && !data.deviceId) data = {
+          ...data,
+          deviceId: device_id
+        }
+        // 指纹与最终请求使用的 device_id 保持一致
+        const { deviceFp } = await getDeviceFp.Fp(this.uid, this.cookie, this.game, this.biz, this.server, data.deviceId || this._device)
         if (deviceFp) data = {
           ...data,
           deviceFp: deviceFp
-        }
-        let device_id = await redis.get(`genshin:device_fp:${ltuid}:id`) || await redis.get(`ZZZ:DEVICE_FP:${ltuid}:ID`)
-        if (device_id) data = {
-          ...data,
-          deviceId: device_id
         }
       }
     }
@@ -371,7 +377,8 @@ export default class MysApi {
 
     /** 记录本次请求实际使用的ck，刷新后判断是否需要重试 */
     let reqCk = this.cookie
-    headers.Cookie = this.cookie
+    // v4 过码服务只接收挑战参数，不应把用户 Cookie 发给第三方/自建打码服务
+    if (type !== 'test_nineV4') headers.Cookie = this.cookie
 
     if (data.headers) {
       headers = { ...headers, ...data.headers }
@@ -382,6 +389,14 @@ export default class MysApi {
       headers["x-rpc-challenge"] = data.challenge || data.geetest_challenge
       headers["x-rpc-validate"] = data.validate || data.geetest_validate
       headers["x-rpc-seccode"] = `${data.validate || data.geetest_validate}|jordan`
+    }
+
+    // 星布谷地使用 Geetest v4 证明头；字段会在签到模块中先做严格校验
+    if (type == 'sign' && data.captchaVersion === 4) {
+      headers['x-rpc-lot_number'] = data.lotNumber
+      headers['x-rpc-captcha_output'] = data.captchaOutput
+      headers['x-rpc-pass_token'] = data.passToken
+      headers['x-rpc-gen_time'] = data.genTime
     }
 
     if (!this.types.includes(type)) {
@@ -435,6 +450,9 @@ export default class MysApi {
     }
 
     res.api = type
+    // 官方风控响应头：星布谷地签到不能把带 aigis 的响应当作成功
+    const aigis = response.headers?.get?.('x-rpc-aigis')?.trim()
+    if (aigis && aigis !== '{}') res.aigis = aigis
 
     if (cached) this.cache(res, cacheKey)
 
@@ -500,6 +518,19 @@ export default class MysApi {
     switch (types) {
       // 细分签到
       case 'sign':
+        if (this.game == 'pet' && /cn_|_cn/.test(this.server)) {
+          // 星布谷地国服使用独立 H5 协议：Web DS、act.mihoyo.com 来源和 Geetest v4 标记
+          return {
+            ...header,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Origin: 'https://act.mihoyo.com',
+            'x-rpc-signgame': 'hyg',
+            'x-rpc-captcha_version': 'v4',
+            'x-rpc-gt_version': 'v4',
+            DS: this.SignDs('4751cb5557bfad5e249e58462c39fb0a')
+          }
+        }
         if (/_cn/.test(this.biz) || /cn_|_cn/.test(this.server))
           return {
             ...header,

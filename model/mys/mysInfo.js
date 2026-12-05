@@ -553,7 +553,7 @@ export default class MysInfo {
       let vali = new MysApi(mysApi.uid, mysApi.cookie, mysApi.option, '', '', 'all')
 
       let challenge_game = mysApi.game == 'zzz' ? '8' : mysApi.game == 'sr' ? '6' : '2'
-      let { deviceFp } = await getDeviceFp.Fp(mysApi.uid, mysApi.cookie, mysApi.game)
+      let { deviceFp } = await getDeviceFp.Fp(mysApi.uid, mysApi.cookie, mysApi.game, undefined, undefined, mysApi._device)
       let headers = { 'x-rpc-device_fp': deviceFp, 'x-rpc-challenge_game': challenge_game }
       let app_key = mysApi.game == 'zzz' ? 'game_record_zzz' : mysApi.game == 'sr' ? 'hkrpg_game_record' : ''
 

@@ -49,8 +49,8 @@ export class getDevice extends plugin {
   async toBindDevice() {
     const uid = await redis.get(`genshin:getDevice:${this.e.user_id}:uid`)
     const game = await redis.get(`genshin:getDevice:${this.e.user_id}:game`)
-    let ck = await MysInfo.checkUidBing(uid, game)
-    ck = ck?.ck
+    let ckUser = await MysInfo.checkUidBing(uid, game)
+    let ck = ckUser?.ck
     let ltuid = ck?.match(/ltuid_v2=(\d+)/)?.[1]
     if (!ltuid) {
       this.reply('无ltuid_v2信息，请重新绑定cookie')
@@ -70,8 +70,18 @@ export class getDevice extends plugin {
         return false
       }
       if (!!info?.device_id && !!info.device_fp) {
-        await redis.set(`genshin:device_fp:${ltuid}:fp`, info.device_fp)
-        await redis.set(`genshin:device_fp:${ltuid}:id`, info.device_id)
+        await Promise.all([
+          redis.set(`genshin:device_fp:${ltuid}:fp`, info.device_fp),
+          redis.set(`genshin:device_fp:${ltuid}:id`, info.device_id),
+          // 记录指纹对应的设备，避免后续换成其他 device_id 时继续复用旧指纹
+          redis.set(`genshin:device_fp:${ltuid}:fp_device`, String(info.device_id)),
+          redis.del(`genshin:device_fp:${ltuid}:bind`),
+          // 同一米游社账号的 ZZZ 键会被自动兑换作为回退读取，重绑时一并清理
+          redis.del(`ZZZ:DEVICE_FP:${ltuid}:FP`),
+          redis.del(`ZZZ:DEVICE_FP:${ltuid}:ID`),
+          redis.del(`ZZZ:DEVICE_FP:${ltuid}:BIND`),
+          redis.del(`ZZZ:DEVICE_FP:${ltuid}:FP_DEVICE`)
+        ])
         await this.reply(`绑定设备成功${this.e.isGroup ? '\n请撤回设备信息' : ''}`, false, { at: true, recallMsg: 100 })
         this.finish('toBindDevice')
         return false
@@ -88,9 +98,18 @@ export class getDevice extends plugin {
         this.reply('设备信息格式错误', false, { at: true, recallMsg: 100 })
         return false
       }
-      await redis.del(`genshin:device_fp:${ltuid}:fp`)
+      await Promise.all([
+        redis.del(`genshin:device_fp:${ltuid}:fp`),
+        redis.del(`genshin:device_fp:${ltuid}:id`),
+        redis.del(`genshin:device_fp:${ltuid}:fp_device`),
+        redis.del(`ZZZ:DEVICE_FP:${ltuid}:FP`),
+        redis.del(`ZZZ:DEVICE_FP:${ltuid}:ID`),
+        redis.del(`ZZZ:DEVICE_FP:${ltuid}:BIND`),
+        redis.del(`ZZZ:DEVICE_FP:${ltuid}:FP_DEVICE`)
+      ])
       await redis.set(`genshin:device_fp:${ltuid}:bind`, JSON.stringify(info))
-      const { deviceFp } = await getDeviceFp.Fp(uid, ck, game)
+      // 传入账号固定设备ID，保证新指纹与后续自动兑换/签到使用的 device_id 一致
+      const { deviceFp } = await getDeviceFp.Fp(uid, ck, game, undefined, undefined, ckUser?.device)
       if (!deviceFp) {
         await this.reply('绑定设备失败')
         return false
@@ -116,9 +135,17 @@ export class getDevice extends plugin {
       await this.reply('无ltuid_v2信息，请重新绑定cookie', false, { at: true, recallMsg: 100 })
       return false
     }
-    await redis.del(`genshin:device_fp:${ltuid}:fp`)
-    await redis.del(`genshin:device_fp:${ltuid}:bind`)
-    await redis.del(`genshin:device_fp:${ltuid}:id`)
+    await Promise.all([
+      redis.del(`genshin:device_fp:${ltuid}:fp`),
+      redis.del(`genshin:device_fp:${ltuid}:bind`),
+      redis.del(`genshin:device_fp:${ltuid}:id`),
+      redis.del(`genshin:device_fp:${ltuid}:fp_device`),
+      // 自动兑换会回退读取 ZZZ 键，解绑时一并清理，避免解绑后仍沿用旧设备
+      redis.del(`ZZZ:DEVICE_FP:${ltuid}:FP`),
+      redis.del(`ZZZ:DEVICE_FP:${ltuid}:ID`),
+      redis.del(`ZZZ:DEVICE_FP:${ltuid}:BIND`),
+      redis.del(`ZZZ:DEVICE_FP:${ltuid}:FP_DEVICE`)
+    ])
     await this.reply('解绑设备成功', false, { at: true, recallMsg: 100 })
   }
   async bindDeviceHelp(e) {

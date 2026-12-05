@@ -90,12 +90,67 @@ export function supportGuoba() {
         },
         {
           component: 'SOFT_GROUP_BEGIN',
+          label: '自动兑换码设置'
+        },
+        {
+          field: 'config.autoExchangeEnable',
+          label: '自动兑换码',
+          bottomHelpMessage: '是否开启前瞻兑换码自动兑换（全员自动，仅国服；B服账号网页接口不支持，会自动跳过）。首次运行只记录基线，之后新增绑定账号会补兑当前可用码；设备优先级：绑定设备 > 绑定资料 > 已有固定设备 > CK原设备',
+          component: 'Switch',
+        },
+        {
+          field: 'config.autoExchangeTime',
+          label: '自动兑换扫描cron',
+          bottomHelpMessage: '自动兑换扫描定时表达式，默认每30分钟，修改后需要重启；不会写可以百度"cron定时表达式"',
+          component: 'Input',
+          required: true,
+          componentProps: {
+            placeholder: '请输入定时表达式',
+          },
+        },
+        {
+          field: 'config.autoExchangeInterval',
+          label: '单码兑换间隔',
+          bottomHelpMessage: '单个兑换码之间的间隔（毫秒），默认6000，会叠加±30%随机抖动，最终不低于5200ms，值越大越安全',
+          component: 'InputNumber',
+          required: true,
+          componentProps: {
+            min: 5200,
+            placeholder: '请输入毫秒数（最低5200）',
+          },
+        },
+        {
+          field: 'config.autoExchangeConcurrency',
+          label: '账号并发数',
+          bottomHelpMessage: '同时处理的账号数（1-8，默认3）；越大扫描越快，但请求更密集',
+          component: 'InputNumber',
+          required: true,
+          componentProps: {
+            min: 1,
+            max: 8,
+            placeholder: '请输入1-8',
+          },
+        },
+        {
+          field: 'config.autoExchangePushGroup',
+          label: '兑换结果推送群',
+          bottomHelpMessage: '自动兑换结果汇总消息推送至群；群消息按游戏和原因展示失败QQ，主人会额外收到账号/兑换码明细；留空则只推送框架全局主人',
+          component: 'Select',
+          componentProps: {
+            allowAdd: true,
+            allowDel: true,
+            mode: 'multiple',
+            options: groupList
+          }
+        },
+        {
+          component: 'SOFT_GROUP_BEGIN',
           label: 'api设置'
         },
         {
           field: 'api.type',
           label: '使用的平台',
-          bottomHelpMessage: '0：test_nine；1：ttocr.com；2：2captcha.com',
+          bottomHelpMessage: '0：test_nine；1：ttocr.com；2：2captcha.com。星布谷地Geetest v4支持test_nine（需服务端支持version=4）和ttocr',
           component: 'InputNumber',
           required: true,
           componentProps: {
@@ -138,6 +193,24 @@ export function supportGuoba() {
           component: 'Input',
           componentProps: {
             placeholder: '例: referer=***',
+          },
+        },
+        {
+          field: 'api.itemidV4',
+          label: 'ttocr v4任务类型',
+          bottomHelpMessage: 'ttocr识别Geetest v4使用的itemid，星布谷地签到默认488',
+          component: 'Input',
+          componentProps: {
+            placeholder: '默认488',
+          },
+        },
+        {
+          field: 'api.referer',
+          label: 'ttocr v4页面地址',
+          bottomHelpMessage: 'ttocr识别Geetest v4使用的页面地址，星布谷地签到默认act.mihoyo.com',
+          component: 'Input',
+          componentProps: {
+            placeholder: 'https://act.mihoyo.com/',
           },
         },
         {

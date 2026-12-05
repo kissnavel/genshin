@@ -77,9 +77,19 @@ export default class apiTool {
           url: `${this.api.api}`,
           query: `gt=${data.gt}&challenge=${data.challenge}`
         },
+        // 自建 test_nine 的统一过码入口：v4 使用 captcha_id，可选 risk_type
+        test_nineV4: {
+          url: `${this.api.api}`,
+          query: `version=4&captcha_id=${encodeURIComponent(data.captchaId || '')}${data.riskType ? `&risk_type=${encodeURIComponent(data.riskType)}` : ''}`
+        },
         recognize: {
           url: `${this.api.api}`,
           config: `${this.api.key}&${this.api.query}&gt=${data.gt}&challenge=${data.challenge}`
+        },
+        // 星布谷地签到使用 Geetest v4，ttocr 的 v4 任务参数与 v3 不同
+        recognizeV4: {
+          url: `${this.api.api}`,
+          config: `${this.api.key}&gt=${encodeURIComponent(data.captchaId || '')}&itemid=${encodeURIComponent(this.api.itemidV4 || 488)}&referer=${encodeURIComponent(this.api.referer || 'https://act.mihoyo.com/')}${data.riskType ? `&ts_risktype=${encodeURIComponent(data.riskType)}` : ''}${this.api.query ? `&${this.api.query}` : ''}`
         },
         results: {
           url: `${this.api.resapi}`,
@@ -1081,7 +1091,9 @@ export default class apiTool {
           },
           sign: {
             url: `${host}event/luna/hyg/sign`,// 国服星布谷地签到
-            body: { act_id: 'e202611241658231', region: this.server, uid: this.uid, lang: 'zh-cn' },
+            // 官方 H5 协议：语言放 query，POST body 只提交活动、角色和区服
+            query: 'lang=zh-cn',
+            body: { act_id: 'e202611241658231', region: this.server, uid: this.uid },
             types: 'sign'
           },
           sign_info: {

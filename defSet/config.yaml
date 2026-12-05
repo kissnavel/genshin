@@ -69,3 +69,14 @@ myspanelCD: 120
 
 #是否开启星铁深渊
 challenge: false
+
+#是否开启自动兑换码（也可用 #开启自动兑换 / #关闭自动兑换 命令，仅主人可用）
+autoExchangeEnable: false
+#自动兑换扫描间隔，默认每30分钟（更改需要重启）
+autoExchangeTime: 0 0/30 * * * ?
+#单个兑换码之间的间隔（毫秒），默认6000（6秒），会叠加±30%随机抖动，最终不低于5200ms，值越大越安全
+autoExchangeInterval: 6000
+#账号并发数（1-8，默认3）；越大扫描越快，但请求更密集
+autoExchangeConcurrency: 3
+#兑换结果汇总推送群（群号列表，配置后只发群，群消息按游戏和原因展示失败QQ；账号/兑换码明细私聊主人；留空则只推主人）
+autoExchangePushGroup: []

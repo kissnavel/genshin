@@ -121,15 +121,17 @@ class Cfg {
     }
   }
 
-  async getcks(all, qq = '', note = false) {
+  async getcks(all, qq = '', note = false, games = null) {
     if (qq) qq = Number(qq) || String(qq)
     this.banUid = this.getConfig('banuid')
     let config = this.getConfig('config')
     this.white = this.getConfig('white')
 
-    this.Game = note ? ['gs', 'sr', 'zzz'] : config.game
-    let cks = _.fromPairs(this.Game.map((game) => [game, {}]))
-    let uids = _.fromPairs(this.Game.map((game) => [game, {}]))
+    // 可选的 games 参数用于让调用方指定游戏，不影响原有签到/体力调用。
+    // 使用调用内局部列表，避免并发任务互相覆盖 this.Game。
+    const gameList = [...new Set(Array.isArray(games) && games.length ? games : note ? ['gs', 'sr', 'zzz'] : config.game)]
+    let cks = _.fromPairs(gameList.map((game) => [game, {}]))
+    let uids = _.fromPairs(gameList.map((game) => [game, {}]))
 
     const dbPath = `${_path}/data/db/data.db`
     const db = new sqlite3.Database(dbPath)
@@ -148,7 +150,7 @@ class Cfg {
         })
       })
 
-      for (let key of this.Game) {
+      for (let key of gameList) {
         for (let row of rows) {
           const Data = JSON.parse(row.uids)
           for (let i in Data[key]) {
@@ -171,7 +173,7 @@ class Cfg {
           if (!note && ['bh3', 'bh2'].includes(key)) cks = await this.otherck(key, row, cks)
         }
       }
-      for (let game of this.Game)
+      for (let game of gameList)
         uids[game] = _.map(cks[game], 'uid')
 
       return { cks, uids }

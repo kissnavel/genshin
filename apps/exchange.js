@@ -188,7 +188,11 @@ export class exchange extends plugin {
     if (codes.length === 0) return this.e.reply('暂无可用兑换码')
 
     let msgs = [...titleLines, ...codes, ...extraLines]
-    if (!withButtons) return this.e.reply(msgs.join('\n'))
+    // 使用合并转发消息输出，避免兑换码多时刷屏
+    let title = String(titleLines[0] || '兑换码').replace(/[：:]\s*$/, '')
+    let forward = await common.makeForwardMsg(this.e, msgs, title)
+
+    if (!withButtons) return this.e.reply(forward)
 
     let token = await this.savePendingCodes(codes, region)
 
@@ -197,7 +201,7 @@ export class exchange extends plugin {
       callback: `${gametype}兑换码使用@batch:${token}`
     }]]
 
-    return this.e.reply([msgs.join('\n'), segment.button(...button)])
+    return this.e.reply([forward, segment.button(...button)])
   }
 
   /** 兑换只使用发起人当前 UID 对应的已绑定账号 */
@@ -494,6 +498,11 @@ export class exchange extends plugin {
     if (!mysInfo) return true
 
     let mysApi = new MysApi(mysInfo.uid, mysInfo.ckInfo.ck, { game, device: mysInfo.ckUser.device })
+
+    // 米游社网页兑换接口不认B服（渠道服）角色，直接提示游戏内兑换
+    if ((game === 'gs' && mysApi.server === 'cn_qd01') || (game === 'sr' && mysApi.server === 'prod_qd_cn')) {
+      return this.e.reply(`UID ${mysInfo.uid} 属于B服，米游社网页兑换接口不支持B服角色，请在游戏内「设置-账户-兑换码」兑换`)
+    }
 
     if (pending) {
       // server 由 MysApi.getServer() 推断，沿用 MysApi 的国服判断规则。
