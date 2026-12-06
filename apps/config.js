@@ -2,6 +2,8 @@ import plugin from '../../../lib/plugins/plugin.js'
 import Cfg from '../model/Cfg.js'
 import _ from 'lodash'
 
+const banUidReg = /^#?(原神|星铁|绝区零|崩三|崩二|未定|星布)?(禁用|解禁)(?:uid)?\s*((?:1[0-9]|[1-9])[0-9]{8}|[1-9][0-9]{5,7})$/i
+
 export class config extends plugin {
     constructor() {
         super({
@@ -20,7 +22,7 @@ export class config extends plugin {
                     fnc: 'setbbs'
                 },
                 {
-                    reg: '^#?(原神|星铁|绝区零|崩三|崩二|未定|星布)?(禁用|解禁)(uid)?\\s*((1[0-9]|[1-9])[0-9]{8}|[1-9][0-9]{5,7})$',
+                    reg: banUidReg,
                     fnc: 'banUid'
                 }
             ]
@@ -95,15 +97,15 @@ export class config extends plugin {
     }
 
     async banUid(e) {
-        let uid = Number(e.msg.replace(/#?(原神|星铁|绝区零|崩三|崩二|未定)?(禁用|解禁)(uid)?\s*/i, '').trim())
-
-        if (!uid) return e.reply('未输入UID')
+        let match = banUidReg.exec(e.msg)
+        if (!match) return e.reply('未输入UID')
+        let [, , action, uidStr] = match
+        let uid = Number(uidStr)
 
         let Uid = Cfg.getConfig('banuid')
 
         let name = e.msg.includes('星布') ? '星布' : e.msg.includes('未定') ? '未定' : e.msg.includes('崩二') ? '崩二' : e.msg.includes('崩三') ? '崩三' : e.msg.includes('绝区零') ? '绝区零' : e.msg.includes('星铁') ? '星铁' : '原神'
         let set = Uid[e.msg.includes('星布') ? 'pet' : e.msg.includes('未定') ? 'wd' : e.msg.includes('崩二') ? 'bh2' : e.msg.includes('崩三') ? 'bh3' : e.msg.includes('绝区零') ? 'zzz' : e.msg.includes('星铁') ? 'sr' : 'gs']
-        let action = e.msg.includes('禁用') ? '禁用' : '解禁'
         let g = e.msg.includes('星布') ? 'pet' : e.msg.includes('未定') ? 'wd' : e.msg.includes('崩二') ? 'bh2' : e.msg.includes('崩三') ? 'bh3' : e.msg.includes('绝区零') ? 'zzz' : e.msg.includes('星铁') ? 'sr' : 'gs'
 
         if (!e.isMaster) {

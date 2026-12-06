@@ -32,7 +32,7 @@ export class getDevice extends plugin {
     const uid = await MysInfo.getUid(e, false)
     if (!uid) return false
     const game = e.game
-    if (/^(18|[1-9])[0-9]{8}/i.test(uid)) {
+    if (/^(18|[6-9])[0-9]{8}/i.test(uid)) {
       await this.reply('国际服不需要绑定设备')
       return false
     }
@@ -108,7 +108,7 @@ export class getDevice extends plugin {
   async deleteBind(e) {
     const uid = await MysInfo.getUid(e, false)
     if (!uid) return false
-    if (/^(18|[1-9])[0-9]{8}/i.test(uid)) return false
+    if (/^(18|[6-9])[0-9]{8}/i.test(uid)) return false
     let ck = await MysInfo.checkUidBing(uid, e)
     ck = ck?.ck
     let ltuid = ck?.match(/ltuid_v2=(\d+)/)?.[1]
