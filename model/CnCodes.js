@@ -4,7 +4,7 @@ const sources = {
   gs: 'https://gachage.win/zh/genshin/codes/',
   sr: 'https://gachage.win/zh/hsr/codes/',
   zzz: 'https://gachage.win/zh/zzz/codes/',
-  pet: 'https://ol.3dmgame.com/gl/360964.html'
+  pet: 'https://petiti-planet.holyfox.net/api/codes'
 }
 
 function readGachage(html, now) {
@@ -24,24 +24,17 @@ function readGachage(html, now) {
   return { codes: [...codes], unverified: [...unverified] }
 }
 
-// 3DM 的国服开服攻略：只接受正文标题下、开服说明和配图之后的连续独立码段。
-function read3dmPet(html) {
-  const article = html.replace(/<!--[\s\S]*?-->/g, '')
-    .match(/<div\s+class="warp_center"\s*>([\s\S]*?)<\/div>/i)?.[1]
-  const section = article?.match(/<h3>\s*星布谷地兑换码大全\s*<\/h3>\s*<p\b[^>]*>\s*一、兑换码\s*<\/p>([\s\S]*?)<p\b[^>]*>\s*二、使用方法\s*<\/p>/i)?.[1]
-  // 要求开服说明及独立配图，遇到分隔段后不再读取正文。
-  const list = section?.match(/^\s*<p\b[^>]*>\s*《星布谷地》现已公测[^<]*<\/p>\s*<p\b[^>]*>\s*<img\b[^>]*>\s*<\/p>([\s\S]*?)<p\b[^>]*>\s*---\s*<\/p>/i)?.[1].trim() || ''
-  const row = /\s*<p\b[^>]*>\s*([A-Za-z0-9_-]{3,64})\s*<\/p>/gy
+function readPetCodes(text, now) {
+  const data = JSON.parse(text)
+  if (!Array.isArray(data?.codes)) throw new Error('星布谷地国服兑换码接口格式异常')
   const codes = new Set()
-  let end = 0
-  while (end < list.length) {
-    const code = row.exec(list)?.[1]
-    // 此列表也包含纯字母码；遇到非独立码段时整段拒绝。
-    if (!code) break
+  for (const row of data.codes) {
+    const code = typeof row?.code === 'string' ? row.code.trim() : ''
+    if (!/^[A-Za-z0-9_-]{3,64}$/.test(code)) continue
+    const expires = typeof row.expires_at === 'string' ? row.expires_at.trim() : ''
+    if (expires && !(Date.parse(expires) > now)) continue
     codes.add(code)
-    end = row.lastIndex
   }
-  if (!codes.size || end !== list.length) throw new Error('找不到星布谷地国服兑换码段落，或来源格式已变化')
   return { codes: [...codes], unverified: [...codes] }
 }
 
@@ -53,5 +46,5 @@ async function readSource(url, parse, now) {
 
 export async function getCnCodes(game, now = Date.now()) {
   if (!Object.hasOwn(sources, game)) return null
-  return readSource(sources[game], game === 'pet' ? read3dmPet : readGachage, now)
+  return readSource(sources[game], game === 'pet' ? readPetCodes : readGachage, now)
 }
