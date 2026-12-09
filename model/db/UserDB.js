@@ -86,7 +86,8 @@ class UserDB extends BaseModel {
       lodash.forEach(gameDs.data, (ds, uid) => {
         games[game].data[uid] = {
           uid: ds.uid,
-          type: ds.type
+          type: ds.type,
+          ...(game === 'pet' && ds.starCode ? { starCode: ds.starCode } : {})
         }
       })
     })

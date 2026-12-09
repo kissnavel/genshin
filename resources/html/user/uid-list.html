@@ -45,7 +45,9 @@ hna:{mark:'。'}
                 <div class="type {{uid.type}}">{{uid.type == 'ck' ? 'CK' : '绑定'}}</div>
               </div>
               <div class="detail">
-                {{if uid.name && uid.level}}
+                {{if game.key == 'pet'}}
+                <div class="no-info">{{if uid.starCode}}星空码：{{uid.starCode}}{{else}}暂未绑定星空码{{/if}}</div>
+                {{else if uid.name && uid.level}}
                 <div class="name">{{uid.name}} Lv.{{uid.level}}</div>
                 {{else}}
                 {{if game.key == 'gs' || game.key == 'sr'}}
@@ -116,6 +118,10 @@ hna:{mark:'。'}
     <nobr>。</nobr>
     <nobr>删除uid1</nobr>
     删除指定序号uid
+  </li>
+  <li>
+    <nobr>，绑定星空码 123456789 AB12CD34</nobr>
+    为已绑定的星布 UID 设置星空码
   </li>
   <li>
     <nobr>#</nobr>

@@ -1116,6 +1116,19 @@ export default class apiTool {
               uid: this.uid
             }
           },
+          account: {
+            url: 'https://api-takumi.mihoyo.com/common/badge/v1/login/account',
+            body: {
+              game_biz: 'hyg_cn',
+              lang: 'zh-cn',
+              region: this.server,
+              uid: this.uid
+            }
+          },
+          market_home: {
+            url: 'https://api-takumi.mihoyo.com/event/hyg_wet_market/shop/home',
+            query: 'game_biz=hyg_cn&lang=zh-cn'
+          },
           getFp: {
             url: `${hostPublicData}device-fp/api/getFp`,
             body: {
@@ -1165,6 +1178,19 @@ export default class apiTool {
               region: this.server,
               uid: this.uid
             }
+          },
+          account: {
+            url: 'https://sg-act-public-api.hoyoverse.com/common/badge/v1/login/account',
+            body: {
+              game_biz: 'hyg_global',
+              lang: 'zh-cn',
+              region: this.server,
+              uid: this.uid
+            }
+          },
+          market_home: {
+            url: 'https://sg-act-public-api.hoyoverse.com/event/hyg_wet_market/shop/home',
+            query: 'game_biz=hyg_global&lang=zh-cn'
           },
           getFp: {
             url: `${hostPublicData}device-fp/api/getFp`,

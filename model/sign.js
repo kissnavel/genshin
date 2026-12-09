@@ -632,7 +632,7 @@ export default class MysSign extends base {
 
             /** 用独立的e对象绑定，不把ck写回共享的事件对象，避免污染其它用户 */
             let bindE = { user_id: qq, ck, AutoupCookie: true, logFnc: this.e?.logFnc }
-            let ok = await new User(bindE).bing()
+            let ok = await new User(bindE).bing({ accountService: sks[i].type })
             if (!ok) {
                 logger.error(`[刷新ck]qq:${qq} stuid:${sks[i].stuid} 绑定校验未通过`)
                 return { ok: false, reason: '绑定校验未通过' }

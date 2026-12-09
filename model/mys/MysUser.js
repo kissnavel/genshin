@@ -315,28 +315,32 @@ export default class MysUser extends BaseModel {
 
   /**
    * 刷新mysUser的UID列表
-   * @returns {Promise<{msg: string, status: number}>}
+   * @returns {Promise<{msg: string, status: number, petRoles?: object[]}>}
    */
-  async reqMysUid() {
+  async reqMysUid({ accountService = this.type } = {}) {
     let err = (msg = 'error', status = 1) => {
       return { status, msg }
     }
 
     let res = null
     let msg = 'error'
-    for (let serv of ['mys', 'hoyolab']) {
-      let roleRes = await this.getGameRole(serv)
-      if (roleRes?.retcode === 0) {
+    const services = accountService === 'hoyolab' ? ['hoyolab', 'mys'] : ['mys', 'hoyolab']
+    for (const serv of services) {
+      let roleRes
+      try {
+        roleRes = await this.getGameRole(serv)
+      } catch {
+        continue
+      }
+      if (roleRes?.retcode === 0 || roleRes?.retcode === '0') {
         res = roleRes
-        if (serv === 'hoyolab') {
-          this.type = 'hoyolab'
-        }
+        this.type = serv
         break
       }
-      if (roleRes.retcode * 1 === -100) {
+      if (Number(roleRes?.retcode) === -100) {
         msg = '该ck已失效，请重新登录获取'
       }
-      msg = roleRes.message || 'error'
+      msg = roleRes?.message || 'error'
     }
 
     if (!res) return err(msg)
@@ -357,7 +361,7 @@ export default class MysUser extends BaseModel {
       'hyg_cn',
       'hyg_global'
     ].includes(v.game_biz))
-    if (!playerList || playerList.length <= 0) {
+    if (playerList.length === 0) {
       return err('该账号尚未绑定原神、星铁、绝区零、未定、崩三、崩二或星布谷地角色')
     }
 
@@ -369,7 +373,11 @@ export default class MysUser extends BaseModel {
       this.addUid(val.game_uid, this.getGameKey(val.game_biz))
     }
     await this.save()
-    return { status: 0, msg: '' }
+    return {
+      status: 0,
+      msg: '',
+      petRoles: playerList.filter(({ game_biz }) => this.getGameKey(game_biz) === 'pet')
+    }
   }
 
   // 根据game_biz 判断是哪个游戏
@@ -407,7 +415,6 @@ export default class MysUser extends BaseModel {
       mys: 'https://api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie',
       hoyolab: 'https://sg-public-api.hoyolab.com/binding/api/getUserGameRolesByCookie'
     }
-
     let res = await fetch(url[serv], { method: 'get', headers: { Cookie: ck } })
     if (!res.ok) return false
     res = await res.json()

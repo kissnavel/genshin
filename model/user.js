@@ -6,6 +6,7 @@ import common from '../../../lib/common/common.js'
 import MysInfo from './mys/mysInfo.js'
 import NoteUser from './mys/NoteUser.js'
 import MysUser from './mys/MysUser.js'
+import MysApi from './mys/mysApi.js'
 import { promisify } from 'node:util'
 import YAML from 'yaml'
 import { Data } from '#miao'
@@ -38,7 +39,7 @@ export default class User extends base {
   }
 
   /** 绑定ck */
-  async bing() {
+  async bing({ accountService } = {}) {
     let user = await this.user()
     let set = gsCfg.getConfig('mys', 'set')
 
@@ -90,7 +91,7 @@ export default class User extends base {
     mys.setCkData(data)
 
     /** 检查ck是否失效 */
-    let uidRet = await mys.reqMysUid()
+    let uidRet = await mys.reqMysUid({ accountService })
     if (uidRet.status !== 0) {
       logger.mark(`绑定Cookie错误1：${this.checkMsg || uidRet.msg || 'Cookie错误'}`)
       // 清除mys数据
@@ -107,7 +108,13 @@ export default class User extends base {
 
     logger.mark(`${this.e.logFnc} 保存Cookie成功 [ltuid:${mys.ltuid}]`)
 
-    let uidMsg = ['绑定Cookie成功', mys.getUidInfo()]
+    /** 只有 CK 真的变了才作废旧的活动 e_hyg_token；CK 没变时复用，避免反复领取互相顶掉 */
+    await MysApi.pruneHygTokens(mys.ltuid, data.ck)
+
+    /** CK 每次刷新/重绑都按新会话回读一次市集：token 与展示角色都跟着会话重建，不能因为星空码已存在就跳过 */
+    await MysApi.syncPetStarCodes(user, mys, uidRet.petRoles, { ck: data.ck })
+
+    let uidMsg = [`绑定Cookie成功 [ltuid:${mys.ltuid}]`, mys.getUidInfo()]
     uidMsg.push('发送【#帮助】查看使用帮助')
     if (!this.e.AutoupCookie) await this.e.reply([uidMsg.join('\n'), segment.button([
       { text: '#帮助', callback: '#帮助' }
@@ -154,11 +161,35 @@ export default class User extends base {
     return await this.showUid()
   }
 
+  async bindPetStarCode(uid, starCode) {
+    const user = await this.user()
+    uid = uid || user.getUid('pet')
+    if (!uid) {
+      return this.e.reply('当前没有绑定星布 UID，请先发送「，绑定uid」。')
+    }
+    if (!await user.setPetStarCode(uid, starCode)) {
+      return this.e.reply(`此账号未绑定星布 UID ${uid}，请先发送「，绑定uid ${uid}」。`)
+    }
+    return this.e.reply(`星布 UID ${uid} 的星空码已保存，发送「，uid」查看。`)
+  }
+
+  async deletePetStarCode(uid) {
+    const user = await this.user()
+    uid = uid || user.getUid('pet')
+    if (!uid) return this.e.reply('当前没有绑定星布 UID，请先发送「，绑定uid」。')
+
+    const result = await user.deletePetStarCode(uid)
+    if (result === 'unbound') return this.e.reply(`此账号未绑定星布 UID ${uid}。`)
+    if (result === 'ck') return this.e.reply(`星布 UID ${uid} 通过 CK 绑定，不能单独删除星空码。`)
+    if (result === 'empty') return this.e.reply(`星布 UID ${uid} 没有已保存的星空码。`)
+    return this.e.reply(`星布 UID ${uid} 的星空码已删除，UID 与 CK 绑定不变。`)
+  }
+
   async delUid(index) {
     let user = await this.user()
     let game = this.e
     let uidList = user.getUidList(game)
-    if (index > uidList.length) {
+    if (Number(index) < 1 || index > uidList.length) {
       return await this.e.reply(['uid序号输入错误', segment.button([
         { text: '删除uid', input: '#删除uid' }
       ])])

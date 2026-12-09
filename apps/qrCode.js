@@ -182,14 +182,25 @@ export class qrCode extends plugin {
         let { sks, ltuids } = await new qrcode(e).getStoken(e)
         if (!sks || !ltuids) return false
 
-        for (let i of ltuids) {
-            let ret = await this.exchangeCkBySk(sks[i])
-            if (!ret.ok) {
-                await e.reply(`stuid:${sks[i].stuid},请求异常：${ret.reason}`)
-                continue
+        for (const id of ltuids) {
+            const sk = sks[id]
+            try {
+                const ret = await this.exchangeCkBySk(sk)
+                if (!ret.ok) {
+                    await e.reply(`stuid:${sk?.stuid || '未知'},请求异常：${ret.reason}`)
+                    continue
+                }
+                await new User({
+                    user_id: e.user_id,
+                    originalUserId: e.originalUserId,
+                    logFnc: e.logFnc,
+                    ck: ret.ck,
+                    reply: (...args) => e.reply(...args)
+                }).bing({ accountService: sk.type })
+            } catch {
+                logger.warn(`[刷新ck] stuid:${sk?.stuid || '未知'} 刷新或绑定异常，继续处理其他账号`)
+                await e.reply(`stuid:${sk?.stuid || '未知'} 刷新或绑定异常，已跳过此账号。`)
             }
-            e.ck = ret.ck
-            await new User(e).bing()
         }
     }
 
@@ -231,7 +242,7 @@ export class qrCode extends plugin {
                             AutoupCookie: true,
                             logFnc: e?.logFnc || '[刷新全部ck]'
                         }
-                        let ok = await new User(bindE).bing()
+                        let ok = await new User(bindE).bing({ accountService: sk.type })
                         if (ok) {
                             successCount++
                             logger.mark(`[刷新全部ck] 更新成功 (${idx + 1}/${list.length}) qq:${sk.userId} stuid:${sk.stuid}`)

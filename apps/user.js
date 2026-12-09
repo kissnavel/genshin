@@ -2,6 +2,9 @@ import plugin from '../../../lib/plugins/plugin.js'
 import gsCfg from '../model/gsCfg.js'
 import User from '../model/user.js'
 
+const bindPetStarCodeReg = /^#?星布绑定星空码([\s\S]*)$/
+const deletePetStarCodeReg = /^#?星布(?:删除|解绑)星空码([\s\S]*)$/
+
 export class user extends plugin {
   constructor(e) {
     super({
@@ -39,6 +42,14 @@ export class user extends plugin {
         {
           reg: /^#?(原神|星铁|绝区零|未定|崩三|崩二|星布|因缘)?(删除|解绑)uid(\s|\+)*([0-9]{1,2})?$/i,
           fnc: 'delUid'
+        },
+        {
+          reg: bindPetStarCodeReg,
+          fnc: 'bindPetStarCode'
+        },
+        {
+          reg: deletePetStarCodeReg,
+          fnc: 'deletePetStarCode'
         },
         {
           reg: /^#?(星布|因缘)绑定uid$/i,
@@ -284,6 +295,22 @@ export class user extends plugin {
   /** 绑定uid */
   async bingUid() {
     await this.User.bingUid()
+  }
+
+  async bindPetStarCode() {
+    const args = bindPetStarCodeReg.exec(this.e.msg)?.[1]?.trim()
+    const match = /^([1-9][0-9]{8})\s*([A-Z0-9]{8})$/.exec(args ?? '')
+    if (match) return this.User.bindPetStarCode(match[1], match[2])
+    if (/^[A-Z0-9]{8}$/.test(args ?? '')) return this.User.bindPetStarCode('', args)
+    return this.reply('用法：，绑定星空码 AB12CD34（当前星布 UID）\n也可指定 UID：，绑定星空码 123456789 AB12CD34\n星空码须为 8 位，仅可使用数字和大写英文字母。')
+  }
+
+  async deletePetStarCode() {
+    const uid = deletePetStarCodeReg.exec(this.e.msg)?.[1]?.trim() ?? ''
+    if (uid && !/^[1-9][0-9]{8}$/.test(uid)) {
+      return this.reply('用法：，删除星空码（当前星布 UID）\n也可指定 UID：，删除星空码 123456789')
+    }
+    return this.User.deletePetStarCode(uid)
   }
 
   /** #uid */

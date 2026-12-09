@@ -152,6 +152,7 @@ export default class NoteUser extends BaseModel {
     game = this.gameKey(game)
     let uidMap = {}
     let uidList = []
+    const petData = game === 'pet' ? this.getGameDs(game).data : null
     lodash.forEach(this.mysUsers, (mys) => {
       if (!mys) {
         return
@@ -159,7 +160,9 @@ export default class NoteUser extends BaseModel {
       lodash.forEach(mys.uids[game] || [], (uid) => {
         uid = uid + ''
         if (uid && !uidMap[uid]) {
-          uidMap[uid] = mys.getUidData(uid, game)
+          const uidData = mys.getUidData(uid, game)
+          const starCode = petData?.[uid]?.starCode
+          uidMap[uid] = starCode ? { ...uidData, starCode } : uidData
           uidList.push(uidMap[uid])
         }
       })
@@ -167,7 +170,8 @@ export default class NoteUser extends BaseModel {
     if (type === 'all') {
       let gameDs = this.getGameDs(game)
       lodash.forEach(gameDs.data, (ds) => {
-        if (ds.uid && !uidMap[ds.uid]) {
+        // 星布的 CK UID 记录仅保存星空码，不作为独立手动绑定。
+        if (ds.uid && !uidMap[ds.uid] && !(game === 'pet' && ds.type === 'ck')) {
           uidMap[ds.uid] = ds
           uidList.push(ds)
         }
@@ -240,12 +244,36 @@ export default class NoteUser extends BaseModel {
     return this.mysUsers[uidData.ltuid]
   }
 
+  // 星空码随当前账号的星布 UID 存储，兼容手动 UID 和 CK UID。
+  async setPetStarCode (uid, starCode) {
+    const uidData = this.getUidData(uid, 'pet')
+    if (!uidData) return false
+    const { data } = this.getGameDs('pet')
+    data[uid] = { ...(data[uid] || { uid, type: uidData.type }), starCode }
+    this._map = false
+    await this.save()
+    return true
+  }
+
+  async deletePetStarCode (uid) {
+    const uidData = uid && this.getUidData(uid, 'pet')
+    if (!uidData) return 'unbound'
+    if (uidData.type === 'ck') return 'ck'
+    const record = this.getGameDs('pet').data[uid]
+    if (!record?.starCode) return 'empty'
+    delete record.starCode
+    this._map = false
+    await this.save()
+    return 'deleted'
+  }
+
   // 添加UID
   addRegUid (uid, game = 'gs', save = true) {
     game = this.gameKey(game)
     uid = uid + ''
     let gameDs = this.getGameDs(game)
-    gameDs.data[uid] = { uid, type: 'reg' }
+    const starCode = game === 'pet' ? gameDs.data[uid]?.starCode : undefined
+    gameDs.data[uid] = { uid, type: 'reg', ...(starCode ? { starCode } : {}) }
     this._map = false
     this.setMainUid(uid, game, false)
     if (save) {
@@ -262,9 +290,10 @@ export default class NoteUser extends BaseModel {
     gameDs.data = dsData
     this._map = false
     if (gameDs.uid === uid) {
+      gameDs.uid = ''
       this.setMainUid('', game, false)
     }
-    this.save()
+    return this.save()
   }
 
   getGameDs (game = 'gs') {
@@ -338,6 +367,13 @@ export default class NoteUser extends BaseModel {
       this.mysUsers[ltuid] = false
       this._map = false
       await mys.del()
+      // 仅由被解绑 CK 提供的 UID 已被移除；手动绑定或其他 CK 仍持有的保留。
+      const petData = this._games.pet?.data || {}
+      for (const uid of mys.getUids('pet')) {
+        if (petData[uid]?.type === 'ck' && !Object.values(this.mysUsers).some(other => other && other.getUids('pet').includes(uid))) {
+          delete petData[uid]
+        }
+      }
     }
     this._map = false
     await this.save()
