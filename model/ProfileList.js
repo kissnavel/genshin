@@ -76,6 +76,7 @@ const ProfileList = {
       tmp.face = imgs.qFace || imgs.face
       tmp.level = profile.level || 1
       tmp.cons = profile.cons
+      tmp.exCons = profile.exCons
       tmp.isNew = 1
       /** 将星铁 2 开头强化角色、8 开头开拓者移出本次更新角色防止置顶 */
       let charId = String(char.id || '')
