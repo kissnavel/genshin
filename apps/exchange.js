@@ -226,6 +226,17 @@ export class exchange extends plugin {
 
   /** 将接口返回整理为图片需要的状态数据 */
   formatCdkResult(code, res) {
+    if (res?.httpStatus === 429) {
+      return {
+        code,
+        status: 'rate_limited',
+        statusText: '接口限流（429）',
+        message: '国服兑换接口请求过多，暂未兑换。不代表兑换码或 Cookie 有问题，请稍后用兑换指令重试此码。',
+        retcode: null,
+        httpStatus: 429,
+        raw: res
+      }
+    }
     let retcode = Number(res?.retcode)
     let message = String(res?.data?.msg || res?.data?.message || res?.message || '').replace(/\s+/g, ' ').trim()
     let status = 'failed'
@@ -257,7 +268,7 @@ export class exchange extends plugin {
     for (let result of data.results) {
       let icon = '❌'
       if (result.status === 'success') icon = '✅'
-      else if (['used', 'expired', 'unknown'].includes(result.status)) icon = '⚠️'
+      else if (['used', 'expired', 'unknown', 'rate_limited'].includes(result.status)) icon = '⚠️'
       lines.push(`${icon} ${result.code}：${result.statusText}${result.message && result.message !== result.statusText ? ` - ${result.message}` : ''}`)
     }
     return lines.join('\n')

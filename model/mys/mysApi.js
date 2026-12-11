@@ -817,6 +817,11 @@ export default class MysApi {
     }
 
     if (!response.ok) {
+      if (type === 'useCdk' && /cn_|_cn/.test(this.server) && response.status === 429) {
+        logger.warn(`[米游社接口][${type}][${this.uid}] HTTP 429 兑换接口限流`)
+        // 429 可能没有 JSON 响应体，直接保留 HTTP 状态供兑换结果使用。
+        return { api: type, httpStatus: 429, retcode: null }
+      }
       logger.error(`[米游社接口][${type}][${this.uid}] ${response.status} ${response.statusText}`)
       return false
     }
