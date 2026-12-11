@@ -10,6 +10,20 @@ import CdkExchange from '../model/CdkExchange.js'
 import { getCnCodes } from '../model/CnCodes.js'
 
 const PENDING_CODES_TTL = 60 * 60 * 6
+const CDK_RETRY_DELAY_MS = 60_000
+
+// 只有仍持有这次批次状态的请求才可更新它，避免并发点击重复兑换。
+const updateBatchState = `
+  if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+  redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+  return 1
+`
+
+function getCdkRetryDelay(retryAfter) {
+  const value = String(retryAfter || '').trim()
+  const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
+  return Number.isSafeInteger(delay) ? Math.max(1000, delay) : CDK_RETRY_DELAY_MS
+}
 const cnCodeReg = /^(#|\*|%|％|，|,)?(原神|星铁|崩铁|绝区零|星布(?:谷地)?)?国服可用兑换码$/
 const useCodeReg = /^(#|\*)?(原神|星铁|绝区零|星布(?:谷地)?)?(兑换码使用|cdk-u)/
 
@@ -474,6 +488,25 @@ export class exchange extends plugin {
     return getCode
   }
 
+  async claimCdkBatch(key, codes) {
+    const running = JSON.stringify({ running: crypto.randomUUID() })
+    const previous = await redis.get(key)
+    if (previous === null) {
+      return await redis.set(key, running, { NX: true, EX: PENDING_CODES_TTL })
+        ? { running, codes } : { busy: true }
+    }
+    if (previous === '1' || previous === 'done') return {}
+    const state = JSON.parse(previous)
+    if (state.running) return { busy: true }
+    if (state.retryAt > Date.now()) return { coolingDown: true }
+    const retryCodes = codes.filter(code => state.codes.includes(code))
+    if (!retryCodes.length) return {}
+    const claimed = await redis.eval(updateBatchState, {
+      keys: [key], arguments: [previous, running, String(PENDING_CODES_TTL)]
+    })
+    return claimed ? { running, codes: retryCodes } : { busy: true }
+  }
+
   // 兑换码使用，支持一次携带多个兑换码，或点击“批量兑换全部”按钮
   async useCode() {
     const msg = String(this.e.msg || '')
@@ -506,6 +539,7 @@ export class exchange extends plugin {
 
     let mysApi = new MysApi(mysInfo.uid, mysInfo.ckInfo.ck, { game, device: mysInfo.ckUser.device })
 
+    let batchKey, batchOwner
     if (pending) {
       // server 由 MysApi.getServer() 推断，沿用 MysApi 的国服判断规则。
       let region = /cn_|_cn/.test(mysApi.server) ? 'mys' : 'hoyo'
@@ -514,28 +548,55 @@ export class exchange extends plugin {
         return this.e.reply(`这批兑换码适用于${requiredRegion}，当前 UID ${mysInfo.uid} 的区服不匹配，请切换到对应区服的 UID 后再兑换`)
       }
 
-      let claimed
+      batchKey = `genshin:cdk:submitted:${batch[1]}:${game}:${mysApi.server}:${mysInfo.uid}`
+      let claim
       try {
-        let key = `genshin:cdk:submitted:${batch[1]}:${game}:${mysApi.server}:${mysInfo.uid}`
-        claimed = await redis.set(key, '1', { NX: true, EX: PENDING_CODES_TTL })
+        claim = await this.claimCdkBatch(batchKey, codes)
       } catch (error) {
         logger.error(`[兑换码] 批量兑换提交失败：${error.message}`)
         return this.e.reply('暂时无法提交批量兑换，请稍后再试')
       }
-      if (!claimed) return this.e.reply(`UID ${mysInfo.uid} 已提交过这批兑换码，请勿重复点击`)
+      if (claim.busy) return this.e.reply(`UID ${mysInfo.uid} 正在兑换这批兑换码，请稍候`)
+      if (claim.coolingDown) return this.e.reply('国服兑换接口暂时限流（429），请稍后再试，勿频繁点击。')
+      if (!claim.running) return this.e.reply(`UID ${mysInfo.uid} 已提交过这批兑换码，请勿重复点击`)
+      batchOwner = claim.running
+      codes = claim.codes
     }
 
     if (codes.length > 1) {
-      await this.e.reply(`正在批量兑换 ${codes.length} 个兑换码...`, false, { at: true })
+      try {
+        await this.e.reply(`正在批量兑换 ${codes.length} 个兑换码...`, false, { at: true })
+      } catch (error) {
+        logger.warn(`[兑换码] 批量兑换进度提示发送失败：${error.message}`)
+      }
     }
 
+    let retryAt = 0
     let results = []
     for (let i = 0; i < codes.length; i++) {
       let code = codes[i]
       try {
         let res = await mysApi.getData('useCdk', { cdk: code })
         res = await mysInfo.checkCode(res, 'useCdk', mysApi, { cdk: code }, true)
-        results.push(this.formatCdkResult(code, res))
+        const result = this.formatCdkResult(code, res)
+        if (batchOwner && result.status === 'rate_limited') {
+          retryAt = Date.now() + getCdkRetryDelay(res.retryAfter)
+          result.message = '国服兑换接口暂时限流，不代表兑换码或 Cookie 有问题。请稍后使用原按钮重试，勿频繁点击。'
+          results.push(result)
+          // 遵守官方冷却时间，本轮不继续向同一个接口提交剩余兑换码。
+          for (const deferred of codes.slice(i + 1)) {
+            results.push({
+              code: deferred,
+              status: 'rate_limited',
+              statusText: '限流暂缓',
+              message: '因接口限流，本码尚未提交。请稍后使用原按钮重试。',
+              retcode: null,
+              raw: null
+            })
+          }
+          break
+        }
+        results.push(result)
       } catch (error) {
         logger.error(`[兑换码] 单码兑换异常 [${game}][UID:${mysInfo.uid}][${i + 1}/${codes.length}] ${error?.name || 'Error'}`)
         results.push({
@@ -548,6 +609,25 @@ export class exchange extends plugin {
         })
       }
       if (i < codes.length - 1) await common.sleep(5000)
+    }
+
+    if (batchOwner) {
+      const next = retryAt ? JSON.stringify({
+        retryAt, codes: results.filter(result => result.status === 'rate_limited').map(result => result.code)
+      }) : 'done'
+      try {
+        const updated = await redis.eval(updateBatchState, {
+          keys: [batchKey], arguments: [batchOwner, next, String(PENDING_CODES_TTL)]
+        })
+        if (!updated) throw new Error('批次状态已变更')
+      } catch (error) {
+        logger.error(`[兑换码] 批量兑换状态保存失败：${error.message}`)
+        if (retryAt) {
+          for (const result of results.filter(result => result.status === 'rate_limited')) {
+            result.message = '国服兑换接口限流，且按钮重试状态未保存，请稍后用兑换指令重试此码。'
+          }
+        }
+      }
     }
 
     let successCount = results.filter(result => result.status === 'success').length
