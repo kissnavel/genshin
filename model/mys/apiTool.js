@@ -275,7 +275,7 @@ export default class apiTool {
             types: 'exchange'
           },
           useCdk: {
-            url: 'https://public-operation-hk4e.mihoyo.com/common/apicdkey/api/webExchangeCdkey',
+            url: 'https://hk4e-api.mihoyo.com/common/apicdkey/api/webExchangeCdkey',
             query: `cdkey=${data.cdk}&game_biz=hk4e_cn&lang=zh-cn&region=${this.server}&uid=${this.uid}`
           },
           AuthKey: {
@@ -506,7 +506,7 @@ export default class apiTool {
             types: 'exchange'
           },
           useCdk: {
-            url: 'https://public-operation-hkrpg.mihoyo.com/common/apicdkey/api/webExchangeCdkey',
+            url: 'https://hkrpg-api.mihoyo.com/common/apicdkey/api/webExchangeCdkey',
             query: `cdkey=${data.cdk}&game_biz=hkrpg_cn&lang=zh-cn&region=${this.server}&uid=${this.uid}`
           },
           getFp: {
