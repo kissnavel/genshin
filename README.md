@@ -9,7 +9,7 @@
 
 4、本仓库已整合：“<a href="https://github.com/kissnavel/loveMys">loveMys</a>”仓库的全部功能。
 
-5、本仓库已整合：“<a href="https://github.com/TsukinaKasumi/StarRail-plugin">StarRail-plugin</a>”仓库的深渊功能。
+5、本仓库已整合：“<a href="https://github.com/TsukinaKasumi/StarRail-plugin">StarRail-plugin</a>”仓库的深渊、模宇宙、货币战争功能。
 
 6、本仓库已整合：“<a href="https://github.com/ctrlcvs/xiaoyao-cvs-plugin">xiaoyao-cvs-plugin</a>”仓库的扫码登录、刷新ck等功能。
 
@@ -64,11 +64,20 @@
 |*深渊|查询全部深渊信息|
 |*异相|查询异相仲裁信息|
 |*往期异相|查询近三期异相仲裁信息|
+|*模拟宇宙 / *上期宇宙|查询本期或上期模拟宇宙通关记录|
+|*寰宇蝗灾|查询寰宇蝗灾进度与通关阵容|
+|*差分宇宙|查询差分宇宙进度、奖励与最近阵容|
+|*常规演算2|查询差分宇宙常规演算第 2 条记录|
+|*本期演算 / *上期演算2|查询本期或上期周期演算记录|
+|*货币战争 / *币战|查询货币战争总览与近期战绩|
+|*货币战绩2|查看第 2 场的阵容、羁绊和伤害排行|
 |*sk帮助|查看如何绑定sk|
 |*扫码登录|扫码登录绑定sk与ck(仅支持国服)|
 |*绑定sk|绑定sk并刷新ck|
 |*刷新ck|通过已绑定的sk刷新ck|
 |*兑换码使用|支持国际服与国服，可以使用"*兑换码使用+(空格)+兑换码1+(空格)+兑换码2 ... "批量兑换|
+
+深渊、模拟宇宙和货币战争共用「星铁深渊」开关（`challenge: true`）。演算和货币战绩默认查看第 1 条，可在序号后加空格和 UID，例如 `*常规演算2 123456789`，也可 @ 对方查询。
 </details>
 
 绝区零：

@@ -2,12 +2,13 @@ import plugin from '../../../lib/plugins/plugin.js'
 import puppeteer from '../../../lib/puppeteer/puppeteer.js'
 import Cfg from '../model/Cfg.js'
 import srChallenge from '../model/challenge.js'
+import SrRecords from '../model/srRecords.js'
 
 export class Challenge extends plugin {
   constructor () {
     super({
       name: 'genshin·星铁信息',
-      dsc: '星穹铁道角色、深渊信息',
+      dsc: '星穹铁道角色、深渊、模拟宇宙和货币战争信息',
       event: 'message',
       priority: Cfg.getConfig('config').priority,
       rule: [
@@ -38,9 +39,18 @@ export class Challenge extends plugin {
         {
           reg: '^#*星铁?(往期|上期|本期)?(简易)?(异乡|异相|异向|仲裁|异相仲裁)',
           fnc: 'challengePeak'
-        }
+        },
+        ...SrRecords.rules
       ]
     })
+  }
+
+  async srRecords (e) {
+    if (!Cfg.getConfig('config').challenge) return false
+    const res = await SrRecords.get(e)
+    if (!res) return true
+    const img = await puppeteer.screenshot(res.srtempFile, res)
+    if (img) return await e.reply([img, segment.button(...res.recordButtons)])
   }
 
   async roleIndex (e) {

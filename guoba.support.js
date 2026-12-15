@@ -85,7 +85,7 @@ export function supportGuoba() {
         {
           field: 'config.challenge',
           label: '星铁深渊',
-          bottomHelpMessage: '是否开启星铁深渊',
+          bottomHelpMessage: '是否开启星铁深渊、模拟宇宙、差分宇宙和货币战争查询',
           component: 'Switch',
         },
         {

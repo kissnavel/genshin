@@ -1,0 +1,50 @@
+@charset "UTF-8";
+@font-face {
+  font-family: "SR";
+  src: url("../../font/SR.ttf") format("truetype");
+}
+@font-face {
+  font-family: "tttgbnumber";
+  src: url("../../font/tttgbnumber.ttf") format("truetype");
+}
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+body {
+  font-family: "SR", sans-serif;
+  transform: scale(1.4);
+  transform-origin: 0 0;
+  font-size: 18px;
+  width: 600px;
+}
+
+.container {
+  width: 600px;
+  padding: 20px 15px 10px 15px;
+  background-size: contain;
+}
+
+.avatar .life-wrap {
+  position: absolute;
+  top: 0px;
+  right: 0px;
+  z-index: 101;
+  display: flex;
+  align-items: center;
+}
+
+.avatar .life-wrap .life {
+  position: static !important;
+}
+
+.avatar .life-wrap .ex-cons-badge {
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+  padding: 1px;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 3px 0 0 3px;
+}

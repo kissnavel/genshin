@@ -2,6 +2,7 @@
 
 {{block 'css'}}
 <link rel="stylesheet" href="{{ pluResPath }}html/challenge/index_all.css">
+<link rel="stylesheet" href="{{ pluResPath }}html/challenge/ex-cons.css">
 {{/block}}
 
 {{block 'main'}}
@@ -77,7 +78,7 @@
                   {{ each floor.node_1.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -97,7 +98,7 @@
                   {{ each floor.node_2.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -119,7 +120,7 @@
                   {{ each floor.node_3.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -250,7 +251,7 @@
                   {{ each floor.node_1.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -293,7 +294,7 @@
                   {{ each floor.node_2.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -338,7 +339,7 @@
                   {{ each floor.node_3.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -445,7 +446,7 @@
                   {{ each floor.node_1.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -482,7 +483,7 @@
                   {{ each floor.node_2.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -521,7 +522,7 @@
                   {{ each floor.node_3.avatars avatar }}
                   <div class="detail-avatar rank{{ avatar.rarity }}">
                     <div class="detail-avatar-border">
-                      <span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span>
+                      <div class="life-wrap">{{ if avatar.exCons }}<img class="ex-cons-badge" src="{{ pluResPath }}html/challenge/images/ex-cons.png" alt="">{{ /if }}<span class="life life{{ avatar.rank }}">{{ avatar.rank }}魂</span></div>
                       <img class="element" src="{{ pluResPath }}html/challenge/images/{{ avatar.element.toLowerCase() }}.png" alt="">
                       <img class="char" src="{{ avatar.icon }}" alt="">
                       <div class="level">等级 {{ avatar.level }}</div>
@@ -555,7 +556,7 @@
   </div>
 
   <div class="logo">
-    Created By genshin & StarRail-plugin
+    Created By genshin
   </div>
 
 {{/block}}

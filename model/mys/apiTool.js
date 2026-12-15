@@ -648,6 +648,22 @@ export default class apiTool {
           url: `${hostRecord}game_record/app/hkrpg/api/challenge_peak`,
           query: `role_id=${this.uid}&schedule_type=${data.schedule_type || '1'}&server=${this.server}`
         },
+        srRogue: {
+          url: `${hostRecord}game_record/app/hkrpg/api/rogue`,
+          query: `need_detail=true&role_id=${this.uid}&schedule_type=${data.schedule_type || '1'}&server=${this.server}`
+        },
+        srRogueLocust: {
+          url: `${hostRecord}game_record/app/hkrpg/api/rogue_locust`,
+          query: `need_detail=true&role_id=${this.uid}&server=${this.server}`
+        },
+        srRogueTourn: {
+          url: `${hostRecord}game_record/app/hkrpg/api/rogue_tourn`,
+          query: `need_detail=true&role_id=${this.uid}&server=${this.server}`
+        },
+        srGridFight: {
+          url: `${hostRecord}game_record/app/hkrpg/api/grid_fight`,
+          query: `role_id=${this.uid}&server=${this.server}`
+        },
         deviceLogin: {
           url: `${bbs_api}apihub/api/deviceLogin`,
           body: {

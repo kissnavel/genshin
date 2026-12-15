@@ -3,6 +3,7 @@ import moment from 'moment'
 import base from './base.js'
 import MysApi from './mys/mysApi.js'
 import MysInfo from './mys/mysInfo.js'
+import { enrichChallengeExCons } from './srExCons.js'
 
 export default class srChallenge extends base {
   constructor (e) {
@@ -359,8 +360,8 @@ export default class srChallenge extends base {
     return periodNum % 3
   }
 
-  async userUid (e) {
-    let uid = e.msg.match(/\d+/)?.[0] || await MysInfo.getUid(e, false)
+  async userUid (e, messageUid = e.msg.match(/\d+/)?.[0]) {
+    const uid = messageUid || await MysInfo.getUid(e, false)
     if (!uid) {
       await e.reply(['找不到uid，请：*刷新ck 或者：*扫码登录', this.Button])
       return false
@@ -441,6 +442,6 @@ export default class srChallenge extends base {
       }
     }
 
-    return data
+    return enrichChallengeExCons(data)
   }
 }

@@ -67,5 +67,5 @@ myspanel: false
 #米游社更新面板CD，单位秒，建议不低于120秒
 myspanelCD: 120
 
-#是否开启星铁深渊
+#是否开启星铁深渊、模拟宇宙、差分宇宙和货币战争查询
 challenge: false
