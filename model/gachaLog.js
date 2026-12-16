@@ -635,19 +635,15 @@ export default class GachaLog extends base {
       return this.uid
     }
 
-    /** 拿修改时间最后的uid */
+    /** 仅导入了新手、联动等卡池的账号也可以查询和导出。 */
     let uidArr = []
+    const types = this.pool.map(pool => pool.type)
+    if (!this.e.isSr) types.push(100)
     for (let uid of logs) {
-      let json = this?.e?.isSr ? `${this.path}${uid}/11.json` : `${this.path}${uid}/301.json`
-      if (!fs.existsSync(json)) {
-        continue
-      }
-
-      let tmp = fs.statSync(json)
-      uidArr.push({
-        uid,
-        mtimeMs: tmp.mtimeMs
-      })
+      if (!/^\d+$/.test(uid)) continue
+      const times = types.map(type => fs.statSync(`${this.path}${uid}/${type}.json`, { throwIfNoEntry: false })?.mtimeMs || 0)
+      const mtimeMs = Math.max(...times)
+      if (mtimeMs) uidArr.push({ uid, mtimeMs })
     }
     if (uidArr.length <= 0) {
       return false
