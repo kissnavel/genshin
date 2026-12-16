@@ -3,6 +3,7 @@ import fs from "node:fs"
 import GachaLog from "../model/gachaLog.js"
 import LogCount from "../model/logCount.js"
 import ExportLog from "../model/exportLog.js"
+import { getAttachment } from "../model/gachaFile.js"
 
 const _path = process.cwd() + "/plugins/genshin"
 
@@ -132,16 +133,21 @@ export class gcLog extends plugin {
     }
 
     this.setContext("logJsonFile")
-    return this.reply("请发送抽卡记录 JSON 文件（支持 UIGF v4.2）")
+    return this.reply("请发送抽卡记录 JSON 文件或下载直链（支持 UIGF v4.2）")
   }
 
   async logJsonFile(command) {
-    if (!this.e.file && !/https?:\/\//.test(this.e.msg)) return false
+    // 上下文按用户保存，不能拿其他群或私聊发来的文件完成这次导入。
+    if (String(command?.group_id ?? '') !== String(this.e.group_id ?? '')) return 'continue'
+    if (command?.user_id != null && String(command.user_id) !== String(this.e.user_id)) return 'continue'
+    if (command?.self_id != null && String(command.self_id) !== String(this.e.self_id)) return 'continue'
+    const file = getAttachment(this.e)
+    if (!file && !/https?:\/\//i.test(this.e.msg)) return 'continue'
 
     // 文件消息在游戏前缀解析前进入上下文，只有发起指令能指定目标游戏。
     const game = command?.isSr || command?.msg?.includes('星铁') ? 'sr' : command?.msg?.includes('原神') ? 'gs' : undefined
     this.finish("logJsonFile")
-    await new ExportLog(this.e).logJson(game)
+    await new ExportLog(this.e).logJson(game, file)
 
     if (this.e.isGroup)
       this.reply("已收到文件，请撤回", false, { at: true })

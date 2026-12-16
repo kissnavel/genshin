@@ -8,6 +8,7 @@ import moment from 'moment'
 import GachaLog from './gachaLog.js'
 import { Character, Weapon } from '#miao.models'
 import { games, makeExport, mergePool, parseImport } from './uigf.js'
+import { getAttachment, resolveAttachment, sendExport } from './gachaFile.js'
 
 const tempDir = './temp/uigf'
 const missingDetails = item => !item.name || !item.item_type || !item.rank_type
@@ -103,18 +104,24 @@ export default class ExportLog extends base {
       await this.e.reply(`导出失败：${error.message}`)
       return false
     }
-    const target = this.e.group?.sendFile ? this.e.group : this.e.friend
-    if (!target?.sendFile) return this.e.reply('导出失败：暂不支持发送文件')
     const dir = fs.mkdtempSync(`${tempDir}/export-`)
-    const saveFile = path.join(dir, `${uid}.json`)
+    const saveFile = path.resolve(dir, `${uid}.json`)
+    let status
     try {
       fs.writeFileSync(saveFile, JSON.stringify(data, null, '\t'))
-      await target.sendFile(saveFile)
-      await this.e.reply(`${games[game].name}导出成功：${uid}.json，共${list.length}条`)
+      status = await sendExport(this.e, saveFile)
+    } catch {
+      status = 'failed'
     } finally {
       if (fs.existsSync(saveFile)) fs.unlinkSync(saveFile)
       fs.rmdirSync(dir)
     }
+    const summary = `${games[game].name} UID：${uid}，共${list.length}条`
+    if (status === 'link') return this.e.reply(`${summary}，已发送临时下载链接或二维码，请及时保存，勿转发`)
+    if (status === 'unknown') return this.e.reply(`${summary}，适配器未返回有效回执，无法确认是否送达，请检查消息`)
+    if (status === 'unsupported') return this.e.reply('导出失败：当前适配器不支持发送文件')
+    if (status !== 'sent') return this.e.reply('导出失败：文件发送异常，请检查适配器或稍后重试')
+    return this.e.reply(`${games[game].name}导出成功：${uid}.json，共${list.length}条`)
   }
 
   getMessageFileUrl(msg = '') {
@@ -151,32 +158,11 @@ export default class ExportLog extends base {
     return `${safeName}.json`
   }
 
-  async getImportSource() {
-    const msgUrl = this.getMessageFileUrl(this.e.msg)
-    let fileUrl = ''
-    let fileName = ''
+  async getImportSource(file = getAttachment(this.e)) {
+    const fileUrl = await resolveAttachment(this.e, file) || this.getMessageFileUrl(this.e.msg)
+    if (!fileUrl) return false
 
-    if (this.e.file) {
-      fileName = this.e.file.name || ''
-      fileUrl = this.e.file.url || ''
-
-      if (!/https?:\/\//.test(fileUrl)) {
-        if (this.e.group?.getFileUrl && this.e.file.fid) {
-          fileUrl = await this.e.group.getFileUrl(this.e.file.fid)
-        } else if (this.e.friend?.getFileUrl && this.e.file.fid) {
-          fileUrl = await this.e.friend.getFileUrl(this.e.file.fid)
-        }
-      }
-    }
-
-    if (!/https?:\/\//.test(fileUrl) && msgUrl) {
-      fileUrl = msgUrl
-      fileName = this.getImportFileName(fileName, fileUrl)
-    }
-
-    if (!/https?:\/\//.test(fileUrl)) return false
-
-    const importName = this.normalizeImportFileName(this.getImportFileName(fileName, fileUrl))
+    const importName = this.normalizeImportFileName(this.getImportFileName(file?.name, fileUrl))
 
     return {
       fileUrl,
@@ -185,9 +171,9 @@ export default class ExportLog extends base {
     }
   }
 
-  async logJson(requested) {
-    const source = await this.getImportSource()
-    if (!source) return this.e.reply('文件链接获取失败')
+  async logJson(requested, file) {
+    const source = await this.getImportSource(file)
+    if (!source) return this.e.reply('无法获取文件链接，请重新发送导入指令并提供 JSON 下载直链')
     const { textPath, fileUrl, importName } = source
     let parsed
     try {
