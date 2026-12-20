@@ -1133,7 +1133,7 @@ export default class apiTool {
             }
           },
           account: {
-            url: 'https://api-takumi.mihoyo.com/common/badge/v1/login/account',
+            url: `${host}common/badge/v1/login/account`,
             body: {
               game_biz: 'hyg_cn',
               lang: 'zh-cn',
@@ -1142,7 +1142,7 @@ export default class apiTool {
             }
           },
           market_home: {
-            url: 'https://api-takumi.mihoyo.com/event/hyg_wet_market/shop/home',
+            url: `${host}event/hyg_wet_market/shop/home`,
             query: 'game_biz=hyg_cn&lang=zh-cn'
           },
           getFp: {
@@ -1264,7 +1264,7 @@ export default class apiTool {
       const overseas = !/cn_|_cn/.test(this.server)
       const game = { gs: 'hk4e', sr: 'hkrpg', zzz: 'nap' }[this.game]
       urlMap[this.game][overseas ? 'AuthKeyByCookieToken' : 'AuthKey'] = {
-        url: overseas ? 'https://api-account-os.hoyoverse.com/binding/api/genAuthKeyByCookieToken' : 'https://api-takumi.miyoushe.com/binding/api/genAuthKey',
+        url: overseas ? `${account_api_os}binding/api/genAuthKeyByCookieToken` : `${host}binding/api/genAuthKey`,
         body: {
           auth_appid: 'csc', game_biz: `${game}_${overseas ? 'global' : 'cn'}`,
           game_uid: Number(this.uid), region: this.server
