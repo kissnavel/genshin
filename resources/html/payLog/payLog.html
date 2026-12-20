@@ -1,159 +1,65 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="zh-CN">
 <head>
-  <meta http-equiv="content-type" content="text/html;charset=utf-8" />
-  <link rel="shortcut icon" href="#" />
-  <link rel="stylesheet" type="text/css" href="{{pluResPath}}html/payLog/payLog.css" />
-  <link rel="preload" href="{{resPath}}font/tttgbnumber.ttf" as="font">
-  <style>
-    .head_box {
-      background-color: #f5f5f5;
-      background-image: url('{{_miao_path}}{{headImg}}');
-      background-position: right;
-      background-size: auto 100%;
-      background-repeat: no-repeat;
-      border-radius: 15px 50px 50px 15px;
-    }
-  </style>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="{{pluResPath}}html/payLog/payLog.css" />
+  <title>充值统计</title>
 </head>
-
 <body>
-  <div class="container" id="container">
-    <div class="head_box">
-      <div class="id_text">ID: {{uid}}</div>
-      <h2 class="day_text">充值统计</h2>
-      <img class="genshin_logo" src="{{pluResPath}}img/other/原神.png" />
-    </div>
-    <div class="data_box">
-      <div class="tab_lable">数据总览</div>
-      <div class="data_line">
-        {{each topData.slice(0,4) data}}
-        <div class="data_line_item">
-          <div class="num">{{data.value}}</div>
-          <div class="lable">{{data.title}}</div>
+  <div id="container" class="{{game}}">
+    <header>
+      <div><h1>{{title}}</h1><div class="meta">UID {{uid}}　·　{{status}}</div></div>
+      <img src="{{pluResPath}}{{logo}}" alt="" />
+    </header>
+    <section class="overview">
+      <div><span>已识别金额（估）</span><strong>{{total}}</strong></div>
+      <div><span>{{unit}}入账</span><strong>{{currency}}</strong></div>
+      <div><span>最高月份</span><strong>{{peak}}</strong><small>{{peakAmount}}</small></div>
+    </section>
+    {{if categories.length}}
+    <section>
+      <h2>月度估算 <small>最近 12 个有消费记录的月份 · 元</small></h2>
+      <div id="bar"></div>
+    </section>
+    <section>
+      <h2>消费分类 <small>全部已识别记录</small></h2>
+      <div class="breakdown">
+        <div id="pie"></div>
+        <div class="items">
+          {{each categories item i}}
+          <div class="row"><i class="color-{{i}}"></i><span>{{item.name}}</span><small>×{{item.count}}</small><b>¥{{item.value}}</b></div>
+          {{/each}}
         </div>
-        {{/each}}
       </div>
-      <div class="data_line">
-        {{each topData.slice(4,8) data}}
-        <div class="data_line_item">
-          <div class="num">{{data.value}}</div>
-          <div class="lable">{{data.title}}</div>
-        </div>
-        {{/each}}
-      </div>
-      <div class="data_line">
-        {{each topData.slice(8,12) data}}
-        <div class="data_line_item">
-          <div class="num">{{data.value}}</div>
-          <div class="lable">{{data.title}}</div>
-        </div>
-        {{/each}}
-      </div>
-    </div>
-    <div class="data_box">
-      <div class="tab_lable">月份统计</div>
-      <div id="chartContainer"></div>
-    </div>
-    <div class="data_box">
-      <div class="tab_lable">详细统计</div>
-      <div id="chartContainer2"></div>
-    </div>
-    <div class="logo">Created By {{yzName}} & seven-plugin</div>
+    </section>
+    {{/if}}
+    {{if unknownCount}}
+    <section class="unpriced">
+      <h2>未计入金额 · {{unknownCount}} 条 <small>价格待核实{{if unknownCount > 8}}，仅展示最近 8 条{{/if}}</small></h2>
+      {{each unknown line}}<div>{{line}}</div>{{/each}}
+    </section>
+    {{/if}}
+    <footer>{{notice}}<br />{{yzName}} · genshin</footer>
   </div>
+  {{if categories.length}}
+  <script src="{{pluResPath}}html/payLog/echarts.min.js"></script>
+  <script>
+    const bars = {{@ barData}}
+    const pie = {{@ pieData}}
+    const chart = id => echarts.init(document.getElementById(id), null, { renderer: 'svg' })
+    const color = getComputedStyle(document.getElementById('container')).getPropertyValue('--accent').trim()
+    chart('bar').setOption({
+      animation: false, grid: { top: 28, left: 8, right: 12, bottom: 4, containLabel: true },
+      xAxis: { type: 'category', data: bars.map(v => v.type), axisLabel: { interval: 0, rotate: bars.length > 6 ? 35 : 0 }, axisTick: { show: false } },
+      yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf0f5' } } },
+      series: [{ type: 'bar', data: bars.map(v => v.sales), barMaxWidth: 42, itemStyle: { color, borderRadius: [5, 5, 0, 0] },
+        label: { show: true, position: 'top', color: '#253954', fontSize: 12 } }]
+    })
+    chart('pie').setOption({
+      animation: false, color: Array.from(document.querySelectorAll('.row i'), el => getComputedStyle(el).backgroundColor),
+      series: [{ type: 'pie', radius: ['62%', '90%'], label: { show: false }, data: pie }]
+    })
+  </script>
+  {{/if}}
 </body>
-
-<script src="{{pluResPath}}html/payLog/echarts.min.js"></script>
-
-<script>
-  const barData = JSON.parse(`{{@ barData}}`);
-  var myChart1 = echarts.init(document.querySelector('#chartContainer'), null, { renderer: 'svg' });
-  const xData = barData.map(v => v.type)
-  const yData = barData.map(v => v.sales)
-  // 指定图表的配置项和数据
-  const option = {
-    animation: false,
-    xAxis: {
-      type: 'category',
-      data: xData
-    },
-    legend: {
-      x:'left',
-      y:'top',
-      show: true,
-      data: [{ name: '金额' }]
-    },
-    yAxis: {
-      type: 'value'
-    },
-    series: [
-      {
-        name:'金额',
-        data: yData,
-        type: 'bar',
-        itemStyle: {
-          normal: {
-            label: {
-              position: 'top',
-              show: true,
-              textStyle: {
-                color: '#1e1f20',
-                fontSize: 14,
-                fontFamily: "tttgbnumber",
-              }
-            },
-            color: new echarts.graphic.LinearGradient(0, 1, 0, 0, [{
-              offset: 0,
-              color: "#1268f3"
-            }, {
-              offset: 0.6,
-              color: "#08a4fa"
-            }, {
-              offset: 1,
-              color: "#01ccfe"
-            }], false)
-          },
-
-        },
-      }
-    ]
-  };
-  myChart1.setOption(option);
-
-  const pieData = JSON.parse(`{{@ pieData}}`);
-  const myChart2 = echarts.init(document.querySelector('#chartContainer2'), null, { renderer: 'svg' });
-  const option2 = {
-    animation: false,
-    title: {
-      text: '{{topData[0].value}}',
-      subtext: '总充值',
-      left: 'right'
-    },
-    legend: {
-      orient: 'horizontal',
-      bottom: 'left'
-    },
-    series: [
-      {
-        name: 'Access From',
-        type: 'pie',
-        radius: '50%',
-        itemStyle: {
-          normal: {
-            label: {
-              show: true,
-              fontFamily: "tttgbnumber",
-              formatter: '{b}:￥{c} ({d}%)'
-            },
-            labelLine: { show: true }
-          }
-        },
-        data: pieData,
-      }
-    ]
-  };
-  myChart2.setOption(option2);
-</script>
-
 </html>

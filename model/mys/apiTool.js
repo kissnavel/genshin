@@ -1259,6 +1259,19 @@ export default class apiTool {
       urlMap.gs.ys_ledger.url = `${hostRecord}event/ysledgeros/month_info`// 支持了国际服札记
       urlMap.gs.ys_ledger.query = `lang=zh-cn&month=${data.month}&uid=${this.uid}&region=${this.server}`
     }
+    // 充值记录使用客服授权，不能复用抽卡 AuthKey 或改变抽卡接口的默认参数。
+    if (data.auth_appid === 'csc' && ['gs', 'sr', 'zzz'].includes(this.game)) {
+      const overseas = !/cn_|_cn/.test(this.server)
+      const game = { gs: 'hk4e', sr: 'hkrpg', zzz: 'nap' }[this.game]
+      urlMap[this.game][overseas ? 'AuthKeyByCookieToken' : 'AuthKey'] = {
+        url: overseas ? 'https://api-account-os.hoyoverse.com/binding/api/genAuthKeyByCookieToken' : 'https://api-takumi.miyoushe.com/binding/api/genAuthKey',
+        body: {
+          auth_appid: 'csc', game_biz: `${game}_${overseas ? 'global' : 'cn'}`,
+          game_uid: Number(this.uid), region: this.server
+        },
+        types: overseas ? 'getBySToken' : 'authkey'
+      }
+    }
     return urlMap[this.game]
   }
 

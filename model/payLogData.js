@@ -1,332 +1,110 @@
-import fetch from 'node-fetch'
-import moment from 'moment'
-import lodash from 'lodash'
-import fs from 'fs'
-import base from './base.js'
+import { games, PayError } from './payLogRequest.js'
 
-if (!fs.existsSync('./data/payLog/')) {
-  fs.mkdirSync('./data/payLog/')
+// 价格是国服档位，不是渠道实付。区分付费货币、月卡与战令，不能从原石/星琼/菲林奖励反推战令。
+const products = {
+  gs: { month: '空月祝福', monthly: /购买空月祝福|空月祝福购买/, passes: ['珍珠纪行', '珍珠之歌'], logo: 'img/other/原神.png' },
+  sr: { month: '列车补给', monthly: /列车补给(?:凭证)?购买|购买列车补给/, passes: ['无名荣勋', '无名奖章'], logo: 'StarRail/img/other/logo.png' },
+  zzz: { month: '绳网会员', monthly: /绳网会员购买|购买绳网会员/, passes: ['成长计划', '典藏计划'], logo: 'ZZZero/img/other/logo.png' }
+}
+const tiers = [
+  [648, 6480, 8080, 12960], [328, 3280, 3880, 6560], [198, 1980, 2240, 3960],
+  [98, 980, 1090, 1960], [30, 300, 330, 600], [6, 60, 120]
+]
+const unitPrice = new Map(tiers.flatMap(([price, ...amounts]) => amounts.map(amount => [amount, price])))
+
+export function mergeRecords (role, saved, fetched) {
+  const rows = new Map()
+  for (const row of [...saved, ...fetched]) {
+    if (!row?.key || !['income', 'pass', 'gift'].includes(row.kind) || typeof row.label !== 'string' ||
+      !Number.isSafeInteger(row.amount) || !/^\d{4}-(0[1-9]|1[0-2])-\d{2}/.test(row.time)) {
+      throw new PayError('充值记录格式异常，未覆盖原存档')
+    }
+    rows.set(row.key, row)
+  }
+  const { game, uid, region, overseas } = role
+  return { game, uid, region, overseas, updated: Date.now(), rows: [...rows.values()].sort((a, b) => a.time.localeCompare(b.time)) }
 }
 
-export class PayData {
-  constructor (authKey = '') {
-    this.#authkey = encodeURIComponent(authKey)
+function classify (game, { kind, label, amount }) {
+  const product = products[game]
+  if (kind === 'gift') return { unknown: '礼包' }
+  if (kind === 'pass') {
+    if (/进阶|升级|补差|升档|upgrade/i.test(label)) return { unknown: '战令升级' }
+    const name = label.replace('无名客的', '无名')
+    const index = product.passes.findIndex(pass => name.includes(pass))
+    if (index < 0) return { unknown: '战令' }
+    return { title: product.passes[index], price: index === 0 ? 68 : 128 }
   }
-
-  #genShinId = ''
-  #oringinData = []
-  #authkey = ''
-
-  /** 获取原始支付数据 */
-  async getOringinalData (id = '') {
-    let res = await fetch(this.getUrl() + id, this.headers)
-    let ret = await res.json()
-    let check = this.checkResult(ret)
-    if (check?.errorMsg) return check
-    let list = ret?.data?.list
-    if (!Array.isArray(list)) {
-      console.error(ret)
-      return { errorMsg: '获取失败，错误码：' + ret?.retcode }
-    }
-    if (list.length === 20) {
-      this.#oringinData.push(...list)
-      await this.getOringinalData(list[19].id)
-      return true
-    } else {
-      this.#oringinData.push(...list)
-      return true
-    }
+  if (amount <= 0) return null
+  if (amount === 300 && product.monthly.test(label)) return { title: product.month, price: 30 }
+  const price = unitPrice.get(amount)
+  if (price && /^(?:充值|购买获取|购买获得|直接购买|(?:创世结晶|古老梦华|菲林底片)充值|充值(?:获得|获取)(?:创世结晶|古老梦华|菲林底片)?)$/.test(label)) {
+    return { title: `${price} 元档`, price }
   }
-
-  /** 获取大月卡数据 */
-  async getPrimogemLog (id = '') {
-    let res = await fetch(this.getUrl('getPrimogemLog') + id, this.headers)
-    let ret = await res.json()
-    let check = this.checkResult(ret)
-    if (check?.errorMsg) return check
-    let list = ret?.data?.list
-    if (!Array.isArray(list)) {
-      console.error(ret)
-      return { errorMsg: '获取失败，错误码：' + ret?.retcode }
-    }
-    if (list.length === 20) {
-      list.forEach(v => {
-        if (v.add_num === '680') this.#oringinData.push(v)
-      })
-      await this.getPrimogemLog(list[19].id)
-      return true
-    } else {
-      list.forEach(v => {
-        if (v.add_num === '680') this.#oringinData.push(v)
-      })
-      return true
-    }
-  }
-
-  async getUserInfo() {
-    let res = await fetch(this.getUrl('getUserInfo'), this.headers)
-    let ret = await res.json()
-    let check = this.checkResult(ret)
-    if (check?.errorMsg) return check
-    let data = ret?.data
-    if (data?.uid) {
-      return data
-    }
-    return {errorMsg: '获取失败，可能是链接已过期或不正确'}
-  }
-
-  checkResult(ret) {
-    if (ret?.retcode === -101 || ret?.retcode === -100) {
-      return ret.retcode === -101 ? {errorMsg: '您的链接过期，请重新获取'} : {errorMsg: '链接不正确，请重新获取'}
-    }
-    if (/unknown auth appid/.test(ret?.message)) {
-      return {errorMsg: '抽卡或其他链接现已无法获取充值记录，请发送客服页面的链接！'}
-    }
-    return {errorMsg: ''}
-  }
-
-  /** 对原始数据进行筛选，组合 */
-  async filtrateData () {
-    // 由于新接口不返回uid了，所以先查询出用户信息
-    const userInfo = await this.getUserInfo()
-    if (userInfo?.errorMsg) return userInfo
-    this.#genShinId = userInfo.uid
-    // 获取数据
-    let isSucceed = await this.getOringinalData()
-    // 判断数据是否获取成功
-    if (isSucceed?.errorMsg) return isSucceed
-    await this.getPrimogemLog()
-    // 判断零氪党的情况
-    if (this.#oringinData.length === 0) {
-      return {errorMsg: '未获取到您的任何充值数据'}
-    }
-    // 将原始数据按id排序
-    this.#oringinData = this.#oringinData.sort((a, b) => {
-      let val1 = Number(a.id)
-      let val2 = Number(b.id)
-      if (val2 > val1) {
-        return -1
-      } else {
-        return 1
-      }
-    })
-    // 单双倍结晶数
-    const price = [680, 300, 8080, 3880, 2240, 1090, 330, 60]
-    const doublePrice = [0, 0, 12960, 6560, 3960, 1960, 600, 120]
-    let month = 0
-    let sum = 0
-    let i = -1
-    let listIndex = 0
-    let list = []
-    for (let index = 0; index < this.#oringinData.length; index++) {
-      // 如果小于零则返回
-      let num = Number(this.#oringinData[index].add_num)
-      if (num < 0) continue
-      // 获取月份
-      // let thisMonth = ++moment(this.#oringinData[index].time).toArray()[1]
-      // 新接口改名为：datetime
-      let thisMonth = ++moment(this.#oringinData[index].datetime).toArray()[1]
-      if (thisMonth !== month) {
-        i++
-        month = thisMonth
-        list[listIndex++] = {
-          month: thisMonth + '月',
-          payNum: [0, 0, 0, 0, 0, 0, 0, 0]
-        }
-      } else if (!i) {
-        list[i] = {
-          month: thisMonth + '月',
-          payNum: [0, 0, 0, 0, 0, 0, 0, 0]
-        }
-      }
-      for (let index = 0; index < 8; index++) {
-        if (num === price[index] || num === doublePrice[index]) {
-          list[i].payNum[index]++
-          if (num !== 680) sum += num
-          break
-        }
-      }
-    }
-    return {
-      uid: this.#genShinId,
-      crystal: sum,
-      monthData: list
-    }
-  }
-
-  headers = {
-    headers: {
-      accept: 'application/json, text/plain, */*',
-      'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8,en-GB;q=0.7,en-US;q=0.6',
-      'sec-fetch-dest': 'empty',
-      'sec-fetch-mode': 'cors',
-      'sec-fetch-site': 'same-site'
-    },
-    referrer: 'https://webstatic.mihoyo.com/',
-    referrerPolicy: 'strict-origin-when-cross-origin',
-    method: 'GET',
-    mode: 'cors',
-    credentials: 'include'
-  }
-
-  /**
-   * 获取url
-   * @param api 原石 getPrimogemLog // 结晶 getCrystalLog // 获取用户信息 getUserInfo
-   * @returns {string}
-   */
-  getUrl(api = 'getCrystalLog') {
-    const baseUrl = 'https://hk4e-api.mihoyo.com/common/hk4e_self_help_query/User'
-    const isUserInfo = api === 'getUserInfo', isCrystalLog = api === 'getCrystalLog'
-    const url = isUserInfo ? '/GetUserInfo' : isCrystalLog ? '/GetCrystalLog' : '/GetPrimogemLog'
-    let params = ''
-    params += '?selfquery_type=1'
-    params += '&sign_type=2'
-    params += '&auth_appid=csc'
-    params += '&authkey_ver=1'
-    params += '&game_biz=hk4e_cn'
-    params += '&win_direction=portrait'
-    params += '&bbs_auth_required=true'
-    params += '&bbs_game_role_required=hk4e_cn'
-    params += '&app_client=bbs'
-    params += '&lang=zh-cn'
-    params += '&csc_authkey_required=true'
-    params += '&authkey=' + this.#authkey
-    params += '&page_id=1'
-    // 此条件限定只查询获取的
-    if (!isUserInfo) {
-      params += '&add_type=produce'
-      params += '&size=20'
-      // endId，外部拼接
-      params += '&end_id='
-    }
-    return baseUrl + url + params
-    // 老API：
-    // let type = api === 'getCrystalLog' ? 3 : 1
-    // return `https://hk4e-api.mihoyo.com/ysulog/api/${api}?selfquery_type=${type}&lang=zh-cn&sign_type=2&auth_appid=csc&authkey_ver=1&authkey=${this.#authkey}&game_biz=hk4e_cn&app_client=bbs&type=${type}&size=20&end_id=`
-  }
+  // 其他、赠送以及不认识的数量只保留记录，不按数量除以 10 猜价格。
+  return { unknown: '其他入账' }
 }
 
-export class HtmlData extends base {
-  /**
-     * @param data 数据
-     * @param data.monthData 月份数据
-     * @param data.crystal 总结晶数
-     */
-  constructor (data = {}) {
-    super()
-    this.monthData = data.monthData
-    this.crystal = data.crystal
-    this.uid = data.uid
-    this.model = 'payLog'
+export function summarize (data) {
+  const game = data.game || 'gs'
+  const months = new Map()
+  const categories = new Map()
+  const unknown = []
+  let currency = 0
+  let total = 0
+  function add (month, title, price, count = 1) {
+    if (!Number.isSafeInteger(count) || count <= 0) return
+    const item = categories.get(title) || { name: title, count: 0, value: 0 }
+    item.count += count
+    item.value += price * count
+    categories.set(title, item)
+    months.set(month, (months.get(month) || 0) + price * count)
+    total += price * count
   }
-
-  crystal = 0
-  uid = ''
-  monthData = []
-
-  // 价格
-  price = [68, 30, 648, 328, 198, 98, 30, 6]
-
-  /** 柱形图数据 */
-  getBarData () {
-    return this.monthData.map(v => {
-      return {
-        type: v.month,
-        sales: v.payNum.reduce((sum, val, index) => sum + val * this.price[index], 0)
-      }
-    })
-  }
-
-  /** 顶部数据 */
-  getTopData (crystal = 0) {
-    const maxMonth = this.maxcConsumption()
-    const sum = this.sumConsumption()
-    return [
-      {
-        title: '总消费',
-        value: '￥' + this.getBarData().reduce((sum, val) => sum + val.sales, 0)
-      },
-      {
-        title: '总结晶',
-        value: this.crystal
-      },
-      {
-        title: '消费最多',
-        value: maxMonth.type
-      },
-      {
-        title: maxMonth.type + '消费',
-        value: '￥' + maxMonth.sales
-      },
-      ...sum
-    ]
-  }
-
-  /** 饼图数据 */
-  getPieData () {
-    const data = this.sumConsumption()
-    let pieData = []
-    data.forEach((val, index) => {
-      let value = val.value * this.price[index]
-      if (value) {
-        pieData.push({
-          value,
-          name: val.title
-        })
-      }
-    })
-    return pieData
-  }
-
-  /** 消费最多月 */
-  maxcConsumption () {
-    return this.getBarData().sort((a, b) => {
-      if (a.sales < b.sales) {
-        return 1
+  if (Array.isArray(data.rows)) {
+    for (const row of data.rows) {
+      const item = classify(game, row)
+      if (!item) continue
+      if (row.kind === 'income') currency += row.amount
+      if (item.unknown) {
+        const detail = row.kind === 'income' ? `${row.label || '未知来源'} +${row.amount}` : row.label
+        unknown.push(`${row.time.slice(0, 10)} · ${item.unknown} · ${detail || '未注明名称'}`)
       } else {
-        return -1
+        add(row.time.slice(0, 7), item.title, item.price)
       }
-    })[0]
-  }
-
-  /** 每种消费的总数 */
-  sumConsumption () {
-    let sum = {
-      小月卡: 0,
-      大月卡: 0,
-      648: 0,
-      328: 0,
-      198: 0,
-      98: 0,
-      30: 0,
-      6: 0
     }
-    // 循环sum,按照月份统计各个充值的类别总数
-    let k = Object.keys(sum).reverse()
-    this.monthData.forEach(val => {
-      val.payNum.forEach((v, i) => {
-        sum[k[i]] += v
-      })
-    })
-    // 返回title,value对象'648':123456
-    let value = Object.values(sum).reverse()
-    return k.map((val, index) => {
-      return {
-        title: val,
-        value: value[index]
-      }
-    })
+  } else {
+    // 旧档只有月份与档位，不能推断年份，也不能与新流水直接相加。
+    const prices = [68, 30, 648, 328, 198, 98, 30, 6]
+    const names = ['旧大月卡', '小月卡', ...tiers.map(([price]) => `${price} 元档`)]
+    for (const month of data.monthData || []) {
+      const text = /^\d{1,2}月$/.test(month.month) ? month.month : '未知月份'
+      prices.forEach((price, i) => add(text, names[i], price, Number(month.payNum?.[i])))
+    }
+    currency = Number(data.crystal) || 0
   }
+  const bars = Array.from(months, ([type, sales]) => ({ type, sales }))
+  const pie = [...categories.values()].sort((a, b) => b.value - a.value)
+  const max = bars.reduce((best, row) => row.sales > (best?.sales || 0) ? row : best, null)
+  return { game, bars, pie, total, currency, max, unknown }
 }
 
 export async function renderImgData (data) {
-  const htmlData = new HtmlData(data)
+  const { default: Base } = await import('./base.js')
+  const base = new Base()
+  base.model = 'payLog'
+  const { game, bars, pie, total, currency, max, unknown } = summarize(data)
+  const { name, currency: unit } = games[game]
+  const legacy = !Array.isArray(data.rows)
+  const date = data.updated ? new Date(data.updated).toISOString().slice(0, 10) : ''
   return {
-    ...htmlData.screenData,
-    topData: htmlData.getTopData(),
-    barData: JSON.stringify(htmlData.getBarData()),
-    pieData: JSON.stringify(htmlData.getPieData()),
-    saveId: htmlData.uid,
-    uid: htmlData.uid
+    ...base.screenData, game, uid: data.uid, saveId: `${game}-${data.uid}`,
+    title: `${name} · ${data.overseas ? '国际服' : '国服'}`, logo: products[game].logo,
+    status: legacy ? '旧版存档 · 未记录年份' : `更新于 ${date} UTC`,
+    total: max ? `¥${total}` : '—', unit, currency, peak: max?.type || '—', peakAmount: max ? `¥${max.sales}` : '—',
+    categories: pie, barData: JSON.stringify(bars.slice(-12)), pieData: JSON.stringify(pie),
+    unknown: unknown.slice(-8).reverse(), unknownCount: unknown.length,
+    notice: legacy ? '旧版估算，仅供参考；发送更新充值记录可重新查询。'
+      : '仅统计已保存、可识别的记录。按国服人民币标价估算，不代表实际支付金额或账号终身消费。'
   }
 }

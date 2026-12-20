@@ -740,8 +740,10 @@ export default class MysApi {
     const petMarketSession = this.game === 'pet' && (type === 'account' || type === 'market_home')
     // account（badge 登录）本身就会下发新 token，不能提前领；只有 market_home 需要先补齐会话。
     if (petMarketSession && type !== 'account') await this.ensureHygToken()
+    const isPayAuth = data.auth_appid === 'csc' && (type === 'AuthKey' || type === 'AuthKeyByCookieToken')
     let cacheKey = this.cacheKey(type, data)
-    if (!petMarketSession) {
+    // 授权只属于当前请求的账号，不能按 UID 跨用户复用。
+    if (!petMarketSession && !isPayAuth) {
       let cahce = await redis.get(cacheKey)
       if (cahce) return JSON.parse(cahce)
     }
@@ -771,6 +773,10 @@ export default class MysApi {
       headers,
       agent: await this.getAgent(),
       timeout: 10000
+    }
+    if (isPayAuth) {
+      param.redirect = 'error'
+      param.headers['Content-Type'] = 'application/json; charset=utf-8'
     }
     if (body) {
       param.method = 'post'
@@ -860,7 +866,7 @@ export default class MysApi {
       }
     }
 
-    if (cached && !petMarketSession) this.cache(res, cacheKey)
+    if (cached && !petMarketSession && !isPayAuth) this.cache(res, cacheKey)
 
     /** 社区签到使用 SK，不能换成 CK 重试；保留原始登录失效结果 */
     const isBbsSk = this.game === 'bbs' && /(?:^|;)\s*stoken\s*=/.test(reqCk)

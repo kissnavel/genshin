@@ -284,7 +284,7 @@ export default class User extends base {
     ], [
       { text: '七圣', callback: '#七圣召唤查询牌组' },
       { text: '抽卡', callback: '#抽卡记录' },
-      { text: '充值', callback: '#充值记录' }
+      { text: '充值', callback: `${this.e.game === 'sr' ? '*' : this.e.game === 'zzz' ? '%' : '#'}充值记录` }
     ])])
   }
 

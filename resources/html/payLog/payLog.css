@@ -1,108 +1,42 @@
 @font-face {
-  font-family: "tttgbnumber";
-  src: url("../../font/tttgbnumber.ttf");
-  font-weight: normal;
-  font-style: normal;
+  font-family: tttgbnumber;
+  src: url('../../font/tttgbnumber.ttf');
 }
-  
-  * {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
-    user-select: none;
-  }
-  body {
-    font-size: 16px;
-    width: 530px;
-    color: #1e1f20;
-    transform: scale(1.3);
-    transform-origin: 0 0;
-  }
-  .container {
-    width: 530px;
-    padding: 20px 15px 10px 15px;
-    background-color: #f5f6fb;
-  }
-  .head_box {
-    border-radius: 15px;
-    font-family: tttgbnumber;
-    padding: 10px 20px;
-    position: relative;
-    box-shadow: 0 5px 10px 0 rgb(0 0 0 / 15%);
-  }
-  .head_box .id_text {
-    font-size: 24px;
-  }
-  .head_box .day_text {
-    font-size: 20px;
-  }
-  .head_box .genshin_logo {
-    position: absolute;
-    top: 1px;
-    right: 15px;
-    width: 97px;
-  }
-  .base_info {
-    position: relative;
-    padding-left: 10px;
-  }
-  .uid {
-    font-family: tttgbnumber;
-  }
-  
-  .data_box {
-    border-radius: 15px;
-    margin-top: 20px;
-    margin-bottom: 20px;
-    padding: 20px 15px 5px 15px;
-    background: #fff;
-    box-shadow: 0 5px 10px 0 rgb(0 0 0 / 15%);
-    position: relative;
-  }
-  .tab_lable {
-    position: absolute;
-    top: -10px;
-    left: -8px;
-    background: #d4b98c;
-    color:#fff;
-    font-size: 14px;
-    padding: 3px 10px;
-    border-radius: 15px 0px 15px 15px;
-    z-index: 20;
-  }
-  .data_line {
-    display: flex;
-    justify-content: space-around;
-    margin-bottom: 14px;
-  }
-  .data_line_item {
-    width: 100px;
-    text-align: center;
-    /*margin: 0 20px;*/
-  }
-  .num {
-    font-family: tttgbnumber;
-    font-size: 24px;
-  }
-  .data_box .lable {
-    font-size: 14px;
-    color: #7f858a;
-    line-height: 1;
-    margin-top: 3px;
-  }
-  #chartContainer{
-    width: 100%;
-    height: 300px;
-  }
-  
-  #chartContainer2{
-    width: 100%;
-    height: 300px;
-  }
-  
-  .logo {
-    font-size: 14px;
-    font-family: "tttgbnumber";
-    text-align: center;
-    color: #7994a7;
-  }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { width: 650px; color: #233750; font: 16px/1.5 'Microsoft YaHei', sans-serif; }
+#container { --accent: #387dbd; background: #eef3f8; padding: 22px; border-top: 6px solid var(--accent); }
+#container.sr { --accent: #6253b6; }
+#container.zzz { --accent: #167869; }
+header, h2, .breakdown, .row { display: flex; align-items: center; }
+header { justify-content: space-between; padding: 0 6px; }
+header img { width: 122px; height: 70px; object-fit: contain; filter: drop-shadow(0 1px 3px #344c70a6); }
+.zzz header img { background: #233750; border-radius: 12px; filter: none; }
+h1 { font-size: 24px; }
+.meta, small, footer { font-size: 13px; font-weight: normal; color: #596e85; }
+section { margin-top: 14px; padding: 16px 20px; background: white; border-radius: 14px; }
+h2 { font-size: 17px; gap: 12px; margin-bottom: 8px; }
+.overview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; text-align: center; }
+.overview div + div { border-left: 1px solid #e6ecf2; }
+.overview span { font-size: 14px; color: #596e85; }
+strong { display: block; font: 29px/1.45 tttgbnumber, sans-serif; }
+.overview div:first-child strong { color: var(--accent); }
+#bar { height: 210px; }
+#pie { height: 172px; width: 190px; }
+.items { flex: 1; padding-left: 18px; }
+.row { gap: 10px; padding: 5px 0; }
+.row + .row { border-top: 1px solid #edf0f5; }
+.row span { flex: 1; }
+.row b { min-width: 82px; text-align: right; }
+i { width: 10px; height: 10px; border-radius: 50%; }
+.color-0 { background: var(--accent); }
+.color-1 { background: #d99842; }
+.color-2 { background: #54b4ab; }
+.color-3 { background: #da747e; }
+.color-4 { background: #899adf; }
+.color-5 { background: #82b05b; }
+.color-6 { background: #b278aa; }
+.color-7 { background: #64b1d5; }
+.color-8 { background: #798693; }
+.unpriced { color: #765320; font-size: 14px; overflow-wrap: anywhere; }
+.unpriced div { padding: 2px 0; }
+footer { margin-top: 15px; text-align: center; }

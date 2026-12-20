@@ -1,179 +1,158 @@
 import plugin from '../../../lib/plugins/plugin.js'
-import { PayData, renderImgData } from '../model/payLogData.js'
-import NoteUser from '../model/mys/NoteUser.js'
-import url from 'url'
-import fs from 'fs'
-import path from 'path'
+import fs from 'node:fs'
+import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+import fetch from 'node-fetch'
 import yaml from 'yaml'
+import Cfg from '../model/Cfg.js'
+import NoteUser from '../model/mys/NoteUser.js'
+import MysApi from '../model/mys/mysApi.js'
+import { games, parsePayLink, PayData, PayError } from '../model/payLogRequest.js'
+import { mergeRecords, renderImgData } from '../model/payLogData.js'
+
+const command = /^#?(原神|星铁|星穹铁道|绝区零|\*|%|％)?(更新)?(充值|消费)(记录|统计)(帮助)?$/
+const serviceLink = /https:\/\/\S*(?:user-game-search|self-help-query|bill-record-user|customer-claim|player-log|user\.mihoyo\.com|auth_appid=csc)/i
+const pending = new Set()
+
+function gameOf (prefix, e) {
+  if (prefix === '原神') return 'gs'
+  if (['星铁', '星穹铁道', '*'].includes(prefix)) return 'sr'
+  if (prefix) return 'zzz'
+  return e.game || (e.isSr ? 'sr' : e.isZzz ? 'zzz' : 'gs')
+}
+
+// 只读取发起者自己的当前角色，不接受 @、任意指定 UID 或公共 CK。
+async function currentRole (e, game) {
+  // 消费信息只允许登录绑定者查看，不沿用战绩查询的主子账号代查。
+  const owner = String(e.originalUserId || e.user_id || '')
+  if (!owner || /[\\/\0]/.test(owner) || owner === '.' || owner === '..' || /^[A-Za-z]:/.test(owner)) throw new PayError('用户标识无效')
+  const user = await NoteUser.create(owner)
+  const uid = String(user.getUid(game) || '')
+  const role = uid && user.getUidData(uid, game)
+  const mys = role?.type === 'ck' && user.mysUsers[role.ltuid]
+  if (!/^\d{6,10}$/.test(uid) || !mys?.ck || !mys.hasUid(uid, game) || String(mys.ltuid) !== MysApi.getLtuid(mys.ck)) {
+    throw new PayError(`请先登录绑定本人的${games[game].name}账号，并切换到对应的已登录 UID`)
+  }
+  const api = new MysApi(uid, mys.ck, { game, device: mys.device, log: false })
+  const overseas = !/cn_|_cn/.test(api.server)
+  if (mys.type && (mys.type === 'hoyolab') !== overseas) throw new PayError('账号与角色区服不一致，请刷新绑定信息')
+  return { owner, game, uid, overseas, region: api.server, mys, api }
+}
+
+async function getPayKey ({ owner, mys, api, overseas }) {
+  const request = () => api.getData(overseas ? 'AuthKeyByCookieToken' : 'AuthKey', { auth_appid: 'csc' }, false, true)
+  // 国际服优先使用当前绑定，授权过期才通过本人的绑定刷新一次。
+  if (overseas) {
+    const result = await request()
+    if (Number(result?.retcode) === 0 && result?.data?.authkey) return result.data.authkey
+    if (![-100, -101, 10001].includes(Number(result?.retcode))) throw new PayError('国际服客服授权失败，请稍后重试')
+  }
+  const sks = await Cfg.getsks(false, owner, false)
+  const sk = sks[`${mys.ltuid}_${owner}`]
+  if (!sk?.sk || String(sk.userId) !== owner || String(sk.stuid) !== String(mys.ltuid) || (sk.type === 'hoyolab') !== overseas) {
+    throw new PayError('未找到当前角色的有效登录信息，请重新绑定本人账号或私聊使用官方客服查询链接')
+  }
+  if (overseas) {
+    const fresh = await MysApi.exchangeCkBySk(sk)
+    if (!fresh.ok || MysApi.getLtuid(fresh.ck) !== String(mys.ltuid)) throw new PayError('国际服登录失效，请重新绑定')
+    api.cookie = fresh.ck
+  } else {
+    api.cookie = sk.sk
+  }
+  const result = await request()
+  if (Number(result?.retcode) !== 0 || !result?.data?.authkey) throw new PayError('客服授权失败，请重新登录本人账号')
+  return result.data.authkey
+}
+
+function load (file) {
+  if (!fs.existsSync(file)) return {}
+  const data = yaml.parse(fs.readFileSync(file, 'utf8'))
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new PayError('充值存档格式异常，未覆盖原存档')
+  return data
+}
+
+function save (file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const temp = `${file}.${randomUUID()}.tmp`
+  try {
+    fs.writeFileSync(temp, yaml.stringify(data), { flag: 'wx', mode: 0o600 })
+    fs.renameSync(temp, file)
+  } finally {
+    if (fs.existsSync(temp)) fs.unlinkSync(temp)
+  }
+}
 
 export class payLog extends plugin {
-  dirPath = path.resolve('./data/payLog/')
-  authKey = ''
+  dirPath = path.resolve('./data/payLog')
 
   constructor () {
     super({
-      name: '充值记录',
-      dsc: '充值记录,消费记录,充值统计,消费统计',
-      event: 'message',
-      priority: 299,
+      name: '充值记录', dsc: '原神、星铁、绝区零充值记录与消费统计', event: 'message', priority: 299,
       rule: [
-        {
-          reg: '^#?(充值|消费)(记录|统计)$',
-          fnc: 'payLog'
-        },
-        {
-          reg: '^#?更新(充值|消费)(记录|统计)$',
-          fnc: 'updatePayLog'
-        },
-        {
-          // 优先级高于抽卡记录，但是发送抽卡链接时不会抢指令，对比过米游社链接和抽卡链接，该字段为米游社链接字段
-          reg: '(.*)(user-game-search|bill-record-user|customer-claim|player-log|user.mihoyo.com)(.*)',
-          fnc: 'getAuthKey'
-        },
-        {
-          reg: '^#?(充值|消费)(记录|统计)帮助$',
-          fnc: 'payLogHelp'
-        }
+        { reg: command, fnc: 'payLog' },
+        { reg: serviceLink, fnc: 'getAuthKey' }
       ]
     })
   }
 
   async payLog (e) {
-    // 判断是否存有已经生成的数据
-    if (!fs.readdirSync(this.dirPath, 'utf-8').includes(e.user_id + '.yaml')) {
-      // 如果没有则判断是否已经缓存了authkey，这个主要针对使用抽卡链接的，和苹果用户
-      await this.updatePayLog()
-      return true
-    }
-
-    // 如果有就判断用户的主分支uid是什么
-    const mainUid = await this.isMain(e.user_id)
-
-    // 再读取现有数据
-    // const _path = path.resolve(`./data/payLog/${e.user_id}.yaml`)
-    let data = fs.readFileSync(this.dirPath + `/${e.user_id}.yaml`, 'utf-8')
-    data = yaml.parse(data)
-
-    // 如果用户没有绑定ck，就直接发送保存的数据
-    if (!mainUid) {
-      let key = Object.keys(data)
-      let img = await renderImgData(data[key[0]])
-      this.reply(await this.renderImg('genshin', 'html/payLog/payLog', img, { retType: 'base64' }))
-      return true
-    }
-
-    // 判断已有数据里是否有该uid的数据
-    if (data[mainUid]) {
-      // 如果有该uid的数据，就发送
-      let img = await renderImgData(data[mainUid])
-      this.reply(await this.renderImg('genshin', 'html/payLog/payLog', img, { retType: 'base64' }))
-      return true
-    } else {
-      // 没有就获取
-      this.reply('当前绑定的uid未获取数据，请私聊获取')
-      return false
-    }
+    const match = command.exec(e.msg)
+    if (!match) return false
+    const game = gameOf(match[1], e)
+    if (!Object.hasOwn(games, game)) return false
+    if (match[5]) return this.payLogHelp(e)
+    return this.query(e, game, Boolean(match[2]))
   }
 
-  // 获取authKey
-  async getAuthKey () {
-    // 判断是否为群聊发送
-    if (this.e.isGroup) {
-      return false
-    }
-
-    // 判断字段中是否有authkey
-    if (!this.e.msg.includes('authkey')) {
-      this.reply('链接无效，请重新发送')
-      return false
-    }
-
-    // 解析出authKey
-    let match = this.e.msg.match(/&authkey=([^&\s\u4e00-\u9fa5]+)/)
-    if (!match) {
-      this.reply('链接无效，请重新发送')
-      return false
-    }
-    this.authKey = decodeURIComponent(match[1])
-
-    // 获取数据
-    this.reply('正在获取消费数据，可能需要30s~~')
-    let data = new PayData(this.authKey)
-    let imgData = await data.filtrateData()
-    if (imgData?.errorMsg) {
-      this.reply(imgData?.errorMsg)
-      return true
-    }
-
-    // 发送图片
-    let img = await renderImgData(imgData)
-    this.reply(await this.renderImg('genshin', 'html/payLog/payLog', img, { retType: 'base64' }))
-
-    // 存储数据
-    await this.writeData(imgData)
-    await redis.setEx(`Yz:genshin:mys:qq-uid:${this.e.user_id}`, 3600 * 24 * 30, imgData.uid)
-    await redis.setEx(`Yz:genshin:payLog:${imgData.uid}`, 3600 * 24, this.authKey)
-    return true
+  async getAuthKey (e) {
+    if (/auth_appid=webview_gacha|gacha_info|gacha_record/i.test(e.msg)) return false
+    if (!e.msg.includes('authkey=')) return false
+    if (e.isGroup || e.group) return e.reply('客服链接含登录授权，请立即撤回，不要在群内发送。')
+    const link = parsePayLink(e.msg)
+    if (!link) return e.reply('无法识别官方客服自助查询链接，请检查游戏和区服。')
+    return this.query(e, link.game, true, link)
   }
 
-  /** 更新充值统计 */
-  async updatePayLog (e) {
-    // 读一下uid
-    let uid = await redis.get(`Yz:genshin:mys:qq-uid:${this.e.user_id}`)
-    if (uid) {
-      let mainUid = await this.isMain(this.e.user_id)
-      if (mainUid) uid = mainUid
-      // 读米游社链接的authkey
-      // 读抽卡链接的authkey
-      this.authKey = await redis.get(`Yz:genshin:payLog:${uid}`) || await redis.get(`Yz:genshin:gachaLog:url:${uid}`)
-      if (this.authKey) {
-        this.reply('正在获取数据，可能需要30s')
-        let imgData = await new PayData(this.authKey).filtrateData()
-        if (imgData?.errorMsg) {
-          this.reply(imgData.errorMsg)
-        } else {
-          let img = await renderImgData(imgData)
-          this.reply(await this.renderImg('genshin', 'html/payLog/payLog', img, { retType: 'base64' }))
-          await this.writeData(imgData)
-        }
-        return true
-      } else {
-        this.reply(['请私聊发送米游社链接，可以发送【#充值统计帮助】查看链接教程',
-        segment.button([
-          { text: "充值帮助", callback: "#充值统计帮助" },
-        ])])
+  async query (e, game, update, link) {
+    if (e.at) return e.reply('充值记录仅限查询本人当前角色')
+    let lock
+    try {
+      const role = await currentRole(e, game)
+      const { uid, owner, overseas, region, api } = role
+      if (link && link.overseas !== overseas) throw new PayError('客服链接与当前角色区服不符')
+      // 新记录按用户、游戏、区服和 UID 隔离。旧原神 YAML 保留原样，只读兼容。
+      const userKey = encodeURIComponent(owner)
+      const file = path.join(this.dirPath, game, overseas ? 'os' : 'cn', userKey, `${uid}.yaml`)
+      if (pending.has(file)) return e.reply('该角色的充值记录正在更新，请稍候')
+      lock = file
+      pending.add(lock)
+      let data = load(file)
+      if (fs.existsSync(file) && (String(data.uid) !== uid || data.game !== game || data.region !== region ||
+        data.overseas !== overseas || !Array.isArray(data.rows))) throw new PayError('存档角色、区服或格式不符，未覆盖原存档')
+      if (!data.uid && !update && game === 'gs' && !overseas) {
+        const legacy = load(path.join(this.dirPath, `${owner}.yaml`))[uid]
+        if (String(legacy?.uid) === uid && Array.isArray(legacy.monthData)) data = legacy
       }
-    } else {
-      this.reply(['请私聊发送米游社链接，可以发送【#充值统计帮助】查看链接教程',
-      segment.button([
-        { text: "充值帮助", callback: "#充值统计帮助" },
-      ])])
+      if (!data.uid || update) {
+        await e.reply(`正在查询${games[game].name}充值记录，请稍候…`)
+        const key = link?.authKey || await getPayKey(role)
+        const client = new PayData(key, { game, uid, region, overseas, agent: await api.getAgent(), transport: fetch })
+        const rows = await client.filtrateData()
+        if (!rows.length) throw new PayError('官方本次未返回充值记录，原存档未变动')
+        data = mergeRecords({ game, uid, region, overseas }, data.rows || [], rows)
+        save(file, data)
+      }
+      const img = await renderImgData(data)
+      await e.reply(await this.renderImg('genshin', 'html/payLog/payLog', img, { retType: 'base64' }))
+    } catch (error) {
+      await e.reply(error instanceof PayError ? error.message : '充值记录查询、存档或渲染失败，请稍后重试')
+    } finally {
+      if (lock) pending.delete(lock)
     }
     return true
   }
 
   payLogHelp (e) {
-    e.reply('安卓教程： https://b23.tv/K5qfLad\n苹果用户可【先】发送最新获取的抽卡记录链接，【再】发送【#充值记录】或【#更新充值统计】来获取（注：通过抽卡链接获取充值记录大概率已失效）')
-  }
-
-  /** 判断主uid，若没有则返回false,有则返回主uid */
-  async isMain (id, game = 'gs') {
-    let user = await NoteUser.create(id)
-    return user.getCkUid(game)
-  }
-
-  /** 存储数据 */
-  async writeData (imgData) {
-    let userPath = this.dirPath + '/' + this.e.user_id + '.yaml'
-    if (fs.readdirSync(this.dirPath).includes(`${this.e.user_id}.yaml`)) {
-      let data = fs.readFileSync(userPath, 'utf-8')
-      data = yaml.parse(data)
-      data[imgData.uid] = imgData
-      fs.writeFileSync(userPath, yaml.stringify(data), 'utf-8')
-    } else {
-      let data = {}
-      data[imgData.uid] = imgData
-      fs.writeFileSync(userPath, yaml.stringify(data), 'utf-8')
-    }
+    return e.reply('群聊和私聊均可查询本人当前已登录角色（国服、国际服），群聊结果全群可见。\n#充值记录 · 原神\n*充值记录 · 星穹铁道\n%充值记录 · 绝区零\n首次查询自动获取，之后查看存档。用相同前缀发送「更新充值记录」重新查询。\n也可私聊发送本人官方客服自助查询链接，不能使用抽卡链接。金额按国服标价估算，不是支付账单。')
   }
 }
