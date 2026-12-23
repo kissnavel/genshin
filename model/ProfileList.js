@@ -67,8 +67,9 @@ const ProfileList = {
       let profile = profiles[id]
       let char = profile.char
       let tmp = char.getData('id,face,name,abbr,element,star')
+      // 按钮显示仍用 abbr，查询指令固定用角色原名（含星铁 Pro 后缀）。
+      tmp.panelKey = char.name
       if (player.isSr && char.displayName && char.displayName !== char.name) {
-        tmp.panelKey = char.name
         tmp.name = char.displayName
         tmp.abbr = char.displayName
       }
