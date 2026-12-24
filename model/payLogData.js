@@ -1,6 +1,6 @@
 import { games, PayError } from './payLogRequest.js'
-import { getPayRate } from './payLogRate.js'
-import { DEFAULT_CURRENCY, markets, giftNames } from './payLogCurrency.js'
+import { getPayRate, rateBasis, rateSource, toCny } from './payLogRate.js'
+import { DEFAULT_CURRENCY, markets, giftNames, priceSource } from './payLogCurrency.js'
 
 // 区分付费货币、月卡与战令，不能从原石/星琼/菲林奖励反推战令。
 const products = {
@@ -18,7 +18,7 @@ const osLabels = {
   gs: {
     month: /空月祝福|空月の祝福|Blessing of the Welkin Moon/i,
     pass: [/珍珠纪行|珍珠紀行|天空紀行|Gnostic Hymn/i, /珍珠之歌|真珠の歌|Gnostic Chorus/i],
-    upgrade: /纪行成歌|紀行成歌|Gnostic Chorus Upgrade/i
+    upgrade: /纪行成歌|紀行成歌|Gnostic Chorus Upgrade|Travel Notes/i
   },
   sr: {
     month: /列车补给|列車補給|Express Supply Pass/i,
@@ -54,7 +54,7 @@ function classify (game, { kind, label, amount }, prices) {
     label = label.normalize('NFKC').replace(/[「」『』“”]/g, '').trim()
     if (kind === 'income' && amount <= 0) return null
     if (/赠送|贈送|补偿|補償|退款|返还|返還|退还|奖励|獎勵|每日|补发|返金|refund|compensation|bonus|free/i.test(label)) return { unknown: '其他入账' }
-    if (kind === 'gift') {
+    if (kind === 'gift' && game === 'zzz') {
       const index = giftNames.findIndex(([pattern]) => pattern.test(label.replace(/^(?:购买|購買)/, '')))
       const price = prices.gifts[index]
       return price ? { title: giftNames[index][1], price } : { unknown: '礼包' }
@@ -94,8 +94,8 @@ function classify (game, { kind, label, amount }, prices) {
 export function summarize (data, rate = null, code = DEFAULT_CURRENCY) {
   const game = data.game || 'gs'
   const overseas = data.overseas === true && Array.isArray(data.rows)
-  if (overseas && !Object.hasOwn(markets, code)) throw new PayError('不支持该充值币种')
-  const prices = overseas ? markets[code][game] : null
+  const prices = overseas ? markets[code] : null
+  if (overseas && !prices) throw new PayError('该币种不在统一参考价目中，请重新设置')
   const months = new Map()
   const categories = new Map()
   const unknown = []
@@ -139,10 +139,8 @@ export function summarize (data, rate = null, code = DEFAULT_CURRENCY) {
   const max = bars.reduce((best, row) => row.sales > (best?.sales || 0) ? row : best, null)
   if (!overseas) return { game, bars, pie, total, currency, max, unknown }
 
-  if (code === 'CNY') rate = 1
   const converted = Number.isFinite(rate) && rate > 0
-  const scale = converted ? BigInt(Math.round(rate * 1e8)) : 100000000n
-  const convert = minor => Number((BigInt(minor) * scale + 50000000n) / 100000000n) / 100
+  const convert = minor => converted ? toCny(minor, rate) : minor / 100
   for (const bar of bars) {
     bar.original = bar.sales / 100
     bar.sales = convert(bar.sales)
@@ -160,31 +158,29 @@ export function reportData (data, quote = null, { code = DEFAULT_CURRENCY, custo
   const { name, currency: unit } = games[game]
   const legacy = !Array.isArray(data.rows)
   const overseas = original !== undefined
-  const market = overseas ? markets[code] : null
   const date = data.updated ? new Date(data.updated).toISOString().slice(0, 10) : ''
+  const market = overseas ? markets[code] : null
   const local = amount => `${amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} ${market.name}`
   const money = amount => !overseas ? `¥${amount}` : converted ? `¥${amount.toFixed(2)}` : local(amount)
-  const showBoth = converted && code !== 'CNY'
-  const basis = ['JPY', 'KRW'].includes(code) ? 100 : 1
+  const basis = rateBasis(code)
   let rateText = ''
   if (overseas) {
-    if (code === 'CNY') rateText = '采用国服人民币标价作为参考，无需换汇'
-    else if (!converted) rateText = `汇率暂不可用，本次只显示${market.name}估价`
-    else rateText = `${basis} ${market.name} ≈ ${(rate * basis).toFixed(4)} 元 · ${quote.date} ${code === 'TWD' ? 'Frankfurter' : 'ECB'}${quote.stale ? '（缓存）' : ''}`
+    if (!converted) rateText = `汇率暂不可用，本次只显示${market.name}估价`
+    else rateText = `${basis} ${market.name} ≈ ${(rate * basis).toFixed(4)} 元 · ${quote.date} ${rateSource(code)}${quote.stale ? '（缓存）' : ''}`
   }
   return {
     game, uid: data.uid, saveId: `${game}-${data.uid}`, overseas, rateText,
     title: `${name} · ${overseas ? '国际服' : '国服'}`, logo: products[game].logo,
     status: legacy ? '旧版存档 · 未记录年份' : `更新于 ${date} UTC`,
-    priceBasis: overseas ? `${market.region}参考价 · ${code}（${custom ? '自选' : '默认'}）` : '',
+    priceBasis: overseas ? `${market.region} · ${code}（${custom ? '自选' : '默认'}）· ${priceSource(market.source, true)}` : '',
     amountUnit: overseas && !converted ? market.name : '元',
-    total: max ? money(total) : '—', originalTotal: max && showBoth ? local(original) : '',
+    total: max ? money(total) : '—', originalTotal: max && converted ? local(original) : '',
     unit, currency, peak: max?.type || '—', peakAmount: max ? money(max.sales) : '—',
-    categories: pie.map(item => ({ ...item, display: money(item.value), originalLabel: showBoth ? local(item.original) : '' })),
+    categories: pie.map(item => ({ ...item, display: money(item.value), originalLabel: converted ? local(item.original) : '' })),
     barData: JSON.stringify(bars.slice(-12)), pieData: JSON.stringify(pie),
     unknown: unknown.slice(-8).reverse(), unknownCount: unknown.length,
     notice: legacy ? '旧版估算，仅供参考；发送更新充值记录可重新查询。'
-      : overseas ? `仅按${market.region}参考价估算全部已识别记录。${showBoth ? '统一采用本次汇率，非购买日汇率。' : ''}不代表实际扣款，未计渠道差价、折扣、税费及退款。`
+      : overseas ? `${priceSource(market.source)}。三款游戏共用地区参考价，实际标价可能不同。${converted ? '统一采用本次汇率，非购买日汇率。' : ''}不代表实际扣款，不另加减税费，未计折扣及退款。`
         : '仅统计已保存、可识别的记录。按国服人民币标价估算，不代表实际支付金额或账号终身消费。'
   }
 }
@@ -193,6 +189,6 @@ export async function renderImgData (data, preference) {
   const { default: Base } = await import('./base.js')
   const base = new Base()
   base.model = 'payLog'
-  const quote = data.overseas === true && Array.isArray(data.rows) ? await getPayRate(preference?.code) : null
+  const quote = data.overseas === true && Array.isArray(data.rows) ? await getPayRate(preference?.code, true) : null
   return { ...base.screenData, ...reportData(data, quote, preference) }
 }

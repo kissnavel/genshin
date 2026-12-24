@@ -9,10 +9,11 @@ import NoteUser from '../model/mys/NoteUser.js'
 import MysApi from '../model/mys/mysApi.js'
 import { games, parsePayLink, PayData, PayError } from '../model/payLogRequest.js'
 import { mergeRecords, renderImgData } from '../model/payLogData.js'
-import { currencyCode, currencyList, markets, preferenceFile, readPreference } from '../model/payLogCurrency.js'
+import { currencyCode, currencyList, markets, preferenceFile, readPreference, priceSource } from '../model/payLogCurrency.js'
+import { rateCommand, rateQuery } from '../model/payRateQuery.js'
 
-const currencyCommand = /^#?(原神|星铁|星穹铁道|绝区零|\*|%|％)?(设置|查看|重置)?(?:充值|支付)(?:货币|币种|地区)\s*([^\s]{0,20})$/
-const currencyHelp = `国际服估价币种（默认日元）\n${currencyList}\n设置：#充值货币 美元 或 #充值货币 USD\n查看：#查看充值货币\n恢复默认：#充值货币 重置\n星铁用 *，绝区零用 %。仅影响当前角色全部历史记录的估算，不改变实际支付。`
+const currencyCommand = /^#?(?:原神|星铁|星穹铁道|绝区零|\*|%|％)?(设置|查看|重置)?(?:充值|支付)(?:货币|币种|地区)\s*([^\s]{0,20})$/
+const currencyHelp = `国际服统一估价币种（默认日元）\n${currencyList}\n设置：#充值货币 美元 或 #充值货币 USD\n查看：#充值货币　重置：#充值货币 重置\n比价：#充值汇率　各档价格：#充值汇率 日元\n本人所有国际服角色共用，国服固定人民币。不改变实际支付。`
 
 const command = /^#?(原神|星铁|星穹铁道|绝区零|\*|%|％)?(更新)?(充值|消费)(记录|统计)(帮助)?$/
 const serviceLink = /https:\/\/\S*(?:user-game-search|self-help-query|bill-record-user|customer-claim|player-log|user\.mihoyo\.com|auth_appid=csc)/i
@@ -26,11 +27,14 @@ function gameOf (prefix, e) {
 }
 
 // 只读取发起者自己的当前角色，不接受 @、任意指定 UID 或公共 CK。
-async function currentRole (e, game) {
+async function boundUser (e) {
   // 消费信息只允许登录绑定者查看，不沿用战绩查询的主子账号代查。
   const owner = String(e.originalUserId || e.user_id || '')
   if (!owner || /[\\/\0]/.test(owner) || owner === '.' || owner === '..' || /^[A-Za-z]:/.test(owner)) throw new PayError('用户标识无效')
-  const user = await NoteUser.create(owner)
+  return { owner, user: await NoteUser.create(owner) }
+}
+
+function currentRole ({ owner, user }, game) {
   const uid = String(user.getUid(game) || '')
   const role = uid && user.getUidData(uid, game)
   const mys = role?.type === 'ck' && user.mysUsers[role.ltuid]
@@ -41,6 +45,22 @@ async function currentRole (e, game) {
   const overseas = !/cn_|_cn/.test(api.server)
   if (mys.type && (mys.type === 'hoyolab') !== overseas) throw new PayError('账号与角色区服不一致，请刷新绑定信息')
   return { owner, game, uid, overseas, region: api.server, mys, api }
+}
+
+// 统一偏好只需本人任意一个已登录的国际服角色；查流水仍严格校验指定游戏的当前角色。
+async function preferenceOwner (e) {
+  const binding = await boundUser(e)
+  let mainland = false
+  for (const game of Object.keys(games)) {
+    try {
+      const role = currentRole(binding, game)
+      if (role.overseas) return role
+      mainland = true
+    } catch (error) {
+      if (!(error instanceof PayError)) throw error
+    }
+  }
+  throw new PayError(mainland ? '国服固定按人民币标价统计。请先切换到本人已登录的国际服角色。' : '请先绑定本人任一游戏的国际服角色并切换到对应的已登录 UID。')
 }
 
 async function getPayKey ({ owner, mys, api, overseas }) {
@@ -93,6 +113,7 @@ export class payLog extends plugin {
     super({
       name: '充值记录', dsc: '原神、星铁、绝区零充值记录与消费统计', event: 'message', priority: 299,
       rule: [
+        { reg: rateCommand, fnc: 'payRate' },
         { reg: currencyCommand, fnc: 'payCurrency' },
         { reg: command, fnc: 'payLog' },
         { reg: serviceLink, fnc: 'getAuthKey' }
@@ -100,28 +121,37 @@ export class payLog extends plugin {
     })
   }
 
+  async payRate (e) {
+    const match = rateCommand.exec(e.msg)
+    if (!match) return false
+    const { text, overview } = await rateQuery(match[1])
+    let image
+    if (overview) {
+      try {
+        image = await this.renderImg('genshin', 'html/payLog/payRate', overview, { retType: 'base64' })
+      } catch { /* 无可用渲染器时直接发送文字汇率 */ }
+    }
+    await e.reply(image || text)
+    return true
+  }
+
   async payCurrency (e) {
     const match = currencyCommand.exec(e.msg)
     if (!match) return false
-    const [, prefix, action, input] = match
-    const game = gameOf(prefix, e)
-    if (!Object.hasOwn(games, game)) return false
-    if (e.at) return e.reply('只能查看或设置本人当前角色的充值币种')
+    const [, action, input] = match
+    if (e.at) return e.reply('只能查看或设置本人的充值币种')
     if (['帮助', '列表', '支持'].includes(input) || (action === '设置' && !input)) return e.reply(currencyHelp)
     if (input && (action === '查看' || action === '重置')) return e.reply(currencyHelp)
     const reset = action === '重置' || ['重置', '默认', '恢复默认'].includes(input)
     const code = currencyCode(input)
-    if (input && !reset && !code) return e.reply(`不支持该币种，未更改设置。\n${currencyHelp}`)
+    if (input && !reset && !code) return e.reply(`暂不支持该币种，未更改设置。\n${currencyHelp}`)
     try {
-      const role = await currentRole(e, game)
-      if (!role.overseas) return e.reply('当前为国服角色，固定按人民币标价统计，不能设置国际服币种。')
-      const file = preferenceFile(this.dirPath, role)
-      if (reset || code) save(file, { currency: reset ? null : code })
-      const pref = readPreference(load(file))
+      const owner = await preferenceOwner(e)
+      if (reset || code) save(preferenceFile(this.dirPath, owner), { currency: reset ? null : code })
+      const pref = readPreference(this.dirPath, owner, load)
       const market = markets[pref.code]
-      const cmd = { gs: '#', sr: '*', zzz: '%' }[game]
       const result = reset ? '已恢复默认' : code ? '已设置' : pref.custom ? '当前设置' : '默认'
-      await e.reply(`${games[game].name} · 国际服 · UID 尾号 ${role.uid.slice(-4)}\n${result}：${market.name}（${pref.code}）\n按${market.region}参考价估算该角色全部历史记录。\n查看报表：${cmd}充值记录\n支持币种：${cmd}充值货币列表`)
+      await e.reply(`国际服统一估价 · ${result}：${market.name}（${pref.code}）\n本人原神、星铁、绝区零的国际服角色共用，国服不变。\n基准来源：${priceSource(market.source)}\n各档价格：#充值汇率 ${pref.code}\n查记录：#充值记录 / *充值记录 / %充值记录`)
     } catch (error) {
       await e.reply(error instanceof PayError ? error.message : '充值币种设置读取或保存失败，请稍后重试')
     }
@@ -150,10 +180,11 @@ export class payLog extends plugin {
     if (e.at) return e.reply('充值记录仅限查询本人当前角色')
     let lock
     try {
-      const role = await currentRole(e, game)
+      const role = currentRole(await boundUser(e), game)
       const { uid, owner, overseas, region, api } = role
       if (link && link.overseas !== overseas) throw new PayError('客服链接与当前角色区服不符')
       // 新记录按用户、游戏、区服和 UID 隔离。旧原神 YAML 保留原样，只读兼容。
+      const preference = overseas ? readPreference(this.dirPath, role, load) : undefined
       const userKey = encodeURIComponent(owner)
       const file = path.join(this.dirPath, game, overseas ? 'os' : 'cn', userKey, `${uid}.yaml`)
       if (pending.has(file)) return e.reply('该角色的充值记录正在更新，请稍候')
@@ -175,7 +206,6 @@ export class payLog extends plugin {
         data = mergeRecords({ game, uid, region, overseas }, data.rows || [], rows)
         save(file, data)
       }
-      const preference = overseas ? readPreference(load(preferenceFile(this.dirPath, role))) : undefined
       const img = await renderImgData(data, preference)
       await e.reply(await this.renderImg('genshin', 'html/payLog/payLog', img, { retType: 'base64' }))
     } catch (error) {
@@ -187,6 +217,6 @@ export class payLog extends plugin {
   }
 
   payLogHelp (e) {
-    return e.reply('群聊和私聊均可查询本人当前已登录角色（国服、国际服），群聊结果全群可见。\n原神：#充值记录\n星穹铁道：*充值记录\n绝区零：%充值记录\n首次查询自动获取，之后查看存档。用相同前缀发送「更新充值记录」重新查询。\n也可私聊发送本人官方客服自助查询链接，不能使用抽卡链接。国服按人民币标价估算；国际服按所选地区标价估算并折算人民币，默认日元。不是实际账单，无法确认价格的商品单列。\n设置示例：#充值货币 美元\n查看支持币种：#充值货币列表（星铁用 *，绝区零用 %）')
+    return e.reply('群聊和私聊均可查询本人当前已登录角色（国服、国际服），群聊结果全群可见。\n原神：#充值记录\n星穹铁道：*充值记录\n绝区零：%充值记录\n首次查询自动获取，之后查看存档。用相同前缀发送「更新充值记录」重新查询。\n也可私聊发送本人官方客服自助查询链接，不能使用抽卡链接。国服按人民币标价估算；国际服按三款游戏共用的地区参考价估算，默认日元，设置一次对本人全部国际服角色生效。不是实际账单，无法确认价格的商品单列。\n设置示例：#充值货币 美元\n查看支持币种：#充值货币列表\n无需登录：#充值汇率 查看 648 元档比价，#充值汇率 日元 查看各档价格与差价。')
   }
 }

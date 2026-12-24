@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <link rel="stylesheet" href="{{pluResPath}}html/payLog/payLog.css" />
+  <title>648 元档充值比价</title>
+  <style>
+    #container { padding: 20px; font-variant-numeric: tabular-nums; }
+    .badge { padding: 5px 12px; border-radius: 14px; background: #dfeaf6; color: #255c91; font-size: 14px; }
+    section { padding: 7px 12px; }
+    .line { display: grid; grid-template-columns: 27px 207px 107px 117px 1fr; gap: 3px; text-align: right; align-items: center; padding: 5px 6px; white-space: nowrap; }
+    .line + .line { border-top: 1px solid #e7edf4; }
+    .line span:nth-child(2) { text-align: left; }
+    .line:first-child { color: #526983; font-size: 14px; padding-bottom: 9px; }
+    .line span:first-child { text-align: left; color: #71849a; font-size: 13px; }
+    .line em { font: bold 14px sans-serif; color: #526983; display: inline-block; width: 43px; }
+    .line b { color: #194f82; font-size: 17px; }
+    .line small { color: #996114; font-size: 11px; margin-right: 3px; }
+    .base { background: #e2eefb; border-radius: 6px; font-weight: bold; color: #174e81; }
+    .lower { color: #12705e; }
+    .higher { color: #a55526; }
+    .hint { color: #254f75; margin-top: 12px; text-align: center; font-size: 14px; }
+    .missing { color: #996114; overflow-wrap: anywhere; }
+    footer { margin-top: 6px; line-height: 1.7; }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <header>
+      <div><h1>国际服 · 648 元档充值比价</h1><div class="meta">汇率日期：{{period}}</div></div>
+      <div class="badge">折合人民币 ↑　{{rows.length}} / {{total}} 种货币</div>
+    </header>
+    <section>
+      <div class="line"><span>#</span><span>币种</span><span>同档当地标价</span><span>折合人民币</span><span>较 ¥648</span></div>
+      {{each rows item i}}
+      <div class="line {{if item.code === 'CNY'}}base{{/if}}">
+        <span>{{i + 1}}</span><span><em>{{item.code}}</em>{{item.name}}{{if item.archive}} <small>{{item.archive}}</small>{{else if item.combined}} <small>*</small>{{/if}}</span>
+        <span>{{item.price}}</span><b>{{if item.stale}}<small>缓存</small>{{/if}}¥{{item.cny}}</b>
+        <span class="{{if item.cost < 648}}lower{{else if item.cost > 648}}higher{{/if}}">{{item.change}}</span>
+      </div>
+      {{/each}}
+    </section>
+    {{if missing}}<div class="hint missing">暂无报价，不参与排序：{{missing}}</div>{{/if}}
+    <div class="hint">各档价格：#充值汇率 日元　 ·　 设置币种：#充值货币 美元</div>
+    <footer>折合人民币 = 同档参考价 × 汇率　·　{{providers}}<br />{{note}}</footer>
+  </div>
+</body>
+</html>
