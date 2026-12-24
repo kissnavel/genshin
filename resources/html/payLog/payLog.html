@@ -11,14 +11,15 @@
       <div><h1>{{title}}</h1><div class="meta">UID {{uid}}　·　{{status}}</div></div>
       <img src="{{pluResPath}}{{logo}}" alt="" />
     </header>
+    {{if overseas}}<div class="fx"><b>{{priceBasis}}</b><span>{{rateText}}</span></div>{{/if}}
     <section class="overview">
-      <div><span>已识别金额（估）</span><strong>{{total}}</strong></div>
+      <div><span>已识别金额（估）</span><strong>{{total}}</strong>{{if originalTotal}}<small>{{originalTotal}}</small>{{/if}}</div>
       <div><span>{{unit}}入账</span><strong>{{currency}}</strong></div>
       <div><span>最高月份</span><strong>{{peak}}</strong><small>{{peakAmount}}</small></div>
     </section>
     {{if categories.length}}
     <section>
-      <h2>月度估算 <small>最近 12 个有消费记录的月份 · 元</small></h2>
+      <h2>月度估算 <small>最近 12 个有消费记录的月份 · {{amountUnit}}</small></h2>
       <div id="bar"></div>
     </section>
     <section>
@@ -27,7 +28,7 @@
         <div id="pie"></div>
         <div class="items">
           {{each categories item i}}
-          <div class="row"><i class="color-{{i}}"></i><span>{{item.name}}</span><small>×{{item.count}}</small><b>¥{{item.value}}</b></div>
+          <div class="row"><i class="color-{{i}}"></i><span>{{item.name}}</span><small>×{{item.count}}</small><b>{{item.display}}{{if item.originalLabel}}<small>{{item.originalLabel}}</small>{{/if}}</b></div>
           {{/each}}
         </div>
       </div>

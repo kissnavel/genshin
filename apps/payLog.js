@@ -9,6 +9,10 @@ import NoteUser from '../model/mys/NoteUser.js'
 import MysApi from '../model/mys/mysApi.js'
 import { games, parsePayLink, PayData, PayError } from '../model/payLogRequest.js'
 import { mergeRecords, renderImgData } from '../model/payLogData.js'
+import { currencyCode, currencyList, markets, preferenceFile, readPreference } from '../model/payLogCurrency.js'
+
+const currencyCommand = /^#?(原神|星铁|星穹铁道|绝区零|\*|%|％)?(设置|查看|重置)?(?:充值|支付)(?:货币|币种|地区)\s*([^\s]{0,20})$/
+const currencyHelp = `国际服估价币种（默认日元）\n${currencyList}\n设置：#充值货币 美元 或 #充值货币 USD\n查看：#查看充值货币\n恢复默认：#充值货币 重置\n星铁用 *，绝区零用 %。仅影响当前角色全部历史记录的估算，不改变实际支付。`
 
 const command = /^#?(原神|星铁|星穹铁道|绝区零|\*|%|％)?(更新)?(充值|消费)(记录|统计)(帮助)?$/
 const serviceLink = /https:\/\/\S*(?:user-game-search|self-help-query|bill-record-user|customer-claim|player-log|user\.mihoyo\.com|auth_appid=csc)/i
@@ -89,10 +93,39 @@ export class payLog extends plugin {
     super({
       name: '充值记录', dsc: '原神、星铁、绝区零充值记录与消费统计', event: 'message', priority: 299,
       rule: [
+        { reg: currencyCommand, fnc: 'payCurrency' },
         { reg: command, fnc: 'payLog' },
         { reg: serviceLink, fnc: 'getAuthKey' }
       ]
     })
+  }
+
+  async payCurrency (e) {
+    const match = currencyCommand.exec(e.msg)
+    if (!match) return false
+    const [, prefix, action, input] = match
+    const game = gameOf(prefix, e)
+    if (!Object.hasOwn(games, game)) return false
+    if (e.at) return e.reply('只能查看或设置本人当前角色的充值币种')
+    if (['帮助', '列表', '支持'].includes(input) || (action === '设置' && !input)) return e.reply(currencyHelp)
+    if (input && (action === '查看' || action === '重置')) return e.reply(currencyHelp)
+    const reset = action === '重置' || ['重置', '默认', '恢复默认'].includes(input)
+    const code = currencyCode(input)
+    if (input && !reset && !code) return e.reply(`不支持该币种，未更改设置。\n${currencyHelp}`)
+    try {
+      const role = await currentRole(e, game)
+      if (!role.overseas) return e.reply('当前为国服角色，固定按人民币标价统计，不能设置国际服币种。')
+      const file = preferenceFile(this.dirPath, role)
+      if (reset || code) save(file, { currency: reset ? null : code })
+      const pref = readPreference(load(file))
+      const market = markets[pref.code]
+      const cmd = { gs: '#', sr: '*', zzz: '%' }[game]
+      const result = reset ? '已恢复默认' : code ? '已设置' : pref.custom ? '当前设置' : '默认'
+      await e.reply(`${games[game].name} · 国际服 · UID 尾号 ${role.uid.slice(-4)}\n${result}：${market.name}（${pref.code}）\n按${market.region}参考价估算该角色全部历史记录。\n查看报表：${cmd}充值记录\n支持币种：${cmd}充值货币列表`)
+    } catch (error) {
+      await e.reply(error instanceof PayError ? error.message : '充值币种设置读取或保存失败，请稍后重试')
+    }
+    return true
   }
 
   async payLog (e) {
@@ -142,7 +175,8 @@ export class payLog extends plugin {
         data = mergeRecords({ game, uid, region, overseas }, data.rows || [], rows)
         save(file, data)
       }
-      const img = await renderImgData(data)
+      const preference = overseas ? readPreference(load(preferenceFile(this.dirPath, role))) : undefined
+      const img = await renderImgData(data, preference)
       await e.reply(await this.renderImg('genshin', 'html/payLog/payLog', img, { retType: 'base64' }))
     } catch (error) {
       await e.reply(error instanceof PayError ? error.message : '充值记录查询、存档或渲染失败，请稍后重试')
@@ -153,6 +187,6 @@ export class payLog extends plugin {
   }
 
   payLogHelp (e) {
-    return e.reply('群聊和私聊均可查询本人当前已登录角色（国服、国际服），群聊结果全群可见。\n#充值记录 · 原神\n*充值记录 · 星穹铁道\n%充值记录 · 绝区零\n首次查询自动获取，之后查看存档。用相同前缀发送「更新充值记录」重新查询。\n也可私聊发送本人官方客服自助查询链接，不能使用抽卡链接。金额按国服标价估算，不是支付账单。')
+    return e.reply('群聊和私聊均可查询本人当前已登录角色（国服、国际服），群聊结果全群可见。\n原神：#充值记录\n星穹铁道：*充值记录\n绝区零：%充值记录\n首次查询自动获取，之后查看存档。用相同前缀发送「更新充值记录」重新查询。\n也可私聊发送本人官方客服自助查询链接，不能使用抽卡链接。国服按人民币标价估算；国际服按所选地区标价估算并折算人民币，默认日元。不是实际账单，无法确认价格的商品单列。\n设置示例：#充值货币 美元\n查看支持币种：#充值货币列表（星铁用 *，绝区零用 %）')
   }
 }

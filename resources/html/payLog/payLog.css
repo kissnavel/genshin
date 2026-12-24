@@ -37,6 +37,17 @@ i { width: 10px; height: 10px; border-radius: 50%; }
 .color-6 { background: #b278aa; }
 .color-7 { background: #64b1d5; }
 .color-8 { background: #798693; }
+.color-9 { background: #368fa3; }
+.color-10 { background: #b88151; }
+.color-11 { background: #ae597c; }
+.color-12 { background: #7c9dbe; }
+.color-13 { background: #805f94; }
+.color-14 { background: #52866d; }
+.color-15 { background: #ceb15b; }
+.fx { display: flex; flex-wrap: wrap; gap: 4px 10px; justify-content: space-between; align-items: center; margin: 10px 6px 0; color: #526983; font-size: 14px; }
+.fx b { color: var(--accent); }
+.fx + .overview strong { font-size: 24px; overflow-wrap: anywhere; }
+.row b small { display: block; font-size: 12px; }
 .unpriced { color: #765320; font-size: 14px; overflow-wrap: anywhere; }
 .unpriced div { padding: 2px 0; }
 footer { margin-top: 15px; text-align: center; }
