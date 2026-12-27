@@ -24,7 +24,7 @@ function getCdkRetryDelay(retryAfter) {
   const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now()
   return Number.isSafeInteger(delay) ? Math.max(1000, delay) : CDK_RETRY_DELAY_MS
 }
-const cnCodeReg = /^(#|\*|%|％|，|,)?(原神|星铁|崩铁|绝区零|星布(?:谷地)?)?国服可用兑换码$/
+const availableCodeReg = /^(#|\*|%|％|，|,)?(原神|星铁|崩铁|绝区零|星布(?:谷地)?)?(国服|国际服)?可用兑换码$/
 const useCodeReg = /^(#|\*)?(原神|星铁|绝区零|星布(?:谷地)?)?(兑换码使用|cdk-u)/
 
 export class exchange extends plugin {
@@ -40,12 +40,8 @@ export class exchange extends plugin {
           fnc: 'getCode'
         },
         {
-          reg: cnCodeReg,
-          fnc: 'cncode'
-        },
-        {
-          reg: /^(#|\*)?(原神|星铁|绝区零|星布(?:谷地)?)?国际服可用兑换码$/,
-          fnc: 'hoyocode'
+          reg: availableCodeReg,
+          fnc: 'getAvailableCodes'
         },
         {
           reg: useCodeReg,
@@ -55,14 +51,20 @@ export class exchange extends plugin {
     })
   }
 
-  async cncode() {
-    let [, prefix, name] = this.e.msg.match(cnCodeReg)
-    let game = {
+  async getAvailableCodes() {
+    const [, prefix, name, region = '国服'] = this.e.msg.match(availableCodeReg)
+    const game = {
       原神: 'gs', 星铁: 'sr', 崩铁: 'sr', 绝区零: 'zzz', 星布: 'pet', 星布谷地: 'pet'
     }[name] || { '*': 'sr', '%': 'zzz', '％': 'zzz', '，': 'pet', ',': 'pet' }[prefix] || this.gameKey
-    let gametype = { gs: '#', sr: '*', zzz: '%', pet: '，' }[game]
+    const gametype = { gs: '#', sr: '*', zzz: '%', pet: '，' }[game]
     if (!gametype) return false
     this.e.game = game
+    if (region === '国际服') return this.hoyocode(gametype)
+    return this.cncode(gametype)
+  }
+
+  async cncode(gametype) {
+    const game = this.gameKey
     let title = this.gameName
     let result
     try {
@@ -419,23 +421,13 @@ export class exchange extends plugin {
     ])
   }
 
-  async hoyocode() {
-    let url; let gametype
-    if (/^#?星布(?:谷地)?国际服/.test(this.e.msg)) this.e.game = 'pet'
-    let game = this.gameKey
-    if (game == 'gs') {
-      url = 'https://genshin.hoyoverse.com/zh-tw/gift'
-      gametype = '#'
-    } else if (game == 'sr') {
-      url = 'https://hsr.hoyoverse.com/gift'
-      gametype = '*'
-    } else if (game == 'zzz') {
-      url = 'https://zenless.hoyoverse.com/redemption'
-      gametype = '%'
-    } else if (game == 'pet') {
-      url = 'https://planet.hoyoverse.com/zh-cn/redeem'
-      gametype = '，'
-    }
+  async hoyocode(gametype) {
+    const url = {
+      gs: 'https://genshin.hoyoverse.com/zh-tw/gift',
+      sr: 'https://hsr.hoyoverse.com/gift',
+      zzz: 'https://zenless.hoyoverse.com/redemption',
+      pet: 'https://planet.hoyoverse.com/zh-cn/redeem'
+    }[this.gameKey]
 
     let codes = await this.gethoyoCode()
     if (codes.length == 0) return this.e.reply('未获取到兑换码')
