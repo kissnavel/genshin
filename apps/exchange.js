@@ -210,7 +210,8 @@ export class exchange extends plugin {
 
     let button = [[{
       text: '批量兑换全部',
-      callback: `${gametype}兑换码使用@batch:${token}`
+      // 避免群聊中 @batch 被当作提及群成员而从指令中移除。
+      callback: `${gametype}兑换码使用:batch:${token}`
     }]]
 
     return this.e.reply([msgs.join('\n'), segment.button(...button)])
@@ -509,7 +510,7 @@ export class exchange extends plugin {
     let codes = []
     let pending
 
-    let batch = raw.match(/^@(?:batch|all)(?::([a-f0-9]+))?$/i)
+    let batch = raw.match(/^[:@](?:batch|all)(?::([a-f0-9]+))?$/i)
     if (batch) {
       pending = await this.getPendingCodes(batch[1])
       if (!pending?.codes.length) {
