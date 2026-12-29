@@ -136,11 +136,6 @@ export default class apiTool {
           query: `post_id=${data.postId}`,
           types: 'bbs'
         },
-        bbsShareConf: {
-          url: `${bbs_api}apihub/api/getShareConf`,
-          query: `entity_id=${data.postId}&entity_type=1`,
-          types: 'bbs'
-        },
         bbsVotePost: {
           url: `${bbs_api}apihub/sapi/upvotePost`,
           body: {

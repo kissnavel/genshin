@@ -18,10 +18,6 @@ export class config extends plugin {
                     fnc: 'setwhite'
                 },
                 {
-                    reg: '^#?设置社区签到(经验|米币)$',
-                    fnc: 'setbbs'
-                },
-                {
                     reg: banUidReg,
                     fnc: 'banUid'
                 }
@@ -66,33 +62,6 @@ export class config extends plugin {
             let msg = set.slice()
             msg = msg.map((e, i) => `${i + 1}. ${e}`).join(', ')
             return e.reply(msg, false)
-        }
-    }
-
-    async setbbs(e) {
-        let white = Cfg.getConfig('white')
-        let id = Number(e.user_id) || String(e.user_id)
-
-        if (e.msg.includes('经验')) {
-            if (white.exQQ?.includes(id))
-                return e.reply(`\n当前社区签到模式：【米币+经验】`, false, { at: true })
-
-            white.exQQ.push(id)
-            Cfg.setConfig('white', white)
-            return e.reply(`\n社区签到模式已设置：【米币+经验】`, false, { at: true })
-        } else if (e.msg.includes('米币')) {
-            if (white.exQQ.length === 0)
-                return e.reply(`\n当前社区签到模式：【米币】`, false, { at: true })
-
-            let index = white.exQQ.findIndex(q => q == id)
-            if (index !== -1) {
-                white.exQQ.splice(index, 1)
-                Cfg.setConfig('white', white)
-                e.reply(`\n社区签到模式已设置：【米币】`, false, { at: true })
-            } else {
-                e.reply(`\n当前社区签到模式：【米币】`, false, { at: true })
-            }
-            return
         }
     }
 

@@ -6,7 +6,6 @@ import Cfg from '../model/Cfg.js'
 import { isSignWhitelistGroup } from '../model/SignTaskNotice.js'
 import moment from 'moment'
 
-let START
 let command = Cfg.getConfig('command')
 export class sign extends plugin {
     constructor() {
@@ -46,7 +45,7 @@ export class sign extends plugin {
             },
             {
                 cron: this.config.bbsSignTime,
-                name: '米游社米币签到任务',
+                name: '米游社社区签到任务',
                 fnc: () => this.bbsTask()
             }
         ]
@@ -70,31 +69,19 @@ export class sign extends plugin {
 
     async bbsSign(e) {
         if (!await this.checkwhite(e)) return
-        START = moment().unix()
-        let send = []
-        let msg = e.msg?.replace(/(米游社|mys|社区|签到|#)/g, "")
-
-        let list = await BBsSign.bbsSign(e, msg)
+        const start = moment().unix()
+        const name = e.msg?.replace(/(米游社|mys|社区|签到|#)/g, '')
+        const list = await BBsSign.bbsSign(e, name)
         if (!list) return
-        if (await new BBsSign(e).replyWithImage(list, Cfg.countTime(moment().unix() - START))) return
+        const duration = Cfg.countTime(moment().unix() - start) || '0秒'
+        logger.info(`社区签到结束，用时 ${duration}`)
+        if (await new BBsSign(e).replyWithImage(list, duration)) return
 
-        for (let res of list)
-            send.push(res.message)
-
-        await this.replyMsg(e, send)
-        return
-    }
-
-    async replyMsg(e, msgs) {
-        const END = moment().unix()
-        logger.info(`社区签到结束, 用时 ${END - START} 秒`)
-        let id = Number(e.user_id) || String(e.user_id)
-        let msg = `签到模式：【米币${this.white.exQQ?.includes(id) ? '+经验' : ''}】\n总用时 ${END - START} 秒`
-        msgs.push(msg)
-        msgs = await common.makeForwardMsg(e, msgs)
-        e.reply('社区签到完成', false, { at: true })
-        e.reply(msgs)
-        return
+        const completed = list.filter(res => res.retcode === 0 || res.retcode === 100).length
+        const summary = `社区签到结束，已签完 ${completed}/${list.length} 个账号，总用时 ${duration}`
+        const msgs = await common.makeForwardMsg(e, list.map(res => res.message))
+        await e.reply(summary, false, { at: true })
+        await e.reply(msgs)
     }
 
     async checkwhite(e) {
